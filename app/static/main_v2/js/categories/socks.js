@@ -685,6 +685,20 @@ function check_socks_size_on_add(value) {
     }
 }
 
+function socksSizeGroupsWithSelected(groups) {
+    const result = Object.fromEntries(Object.entries(groups).map(([kind, sizes]) => [kind, [...sizes]]));
+    document.querySelectorAll('#sizes_quantity .important-card__size').forEach(item => {
+        const size = item.querySelector('#size_info').textContent.trim();
+        const kind = item.querySelector('#size_type_info').textContent.trim();
+        const alreadyListed = Object.entries(result).some(([group, sizes]) =>
+            sizes.some(entry => entry[0] === size && normalizeSocksSizeType(size, group) === kind));
+        if (!alreadyListed && Object.prototype.hasOwnProperty.call(result, kind)) {
+            result[kind].push([size, '']);
+        }
+    });
+    return result;
+}
+
 function chooseSizeSocks() {
     let divBlock = document.getElementById('sizesSocksDiv');
     let content = '';
@@ -696,8 +710,8 @@ function chooseSizeSocks() {
     if (!socks_types_sizes_dict.hasOwnProperty(gender_value)){
         make_message('Указан некорректный пол', 'error');
     }
-    let socks_operation_dict = socksChildrenSelected()
-        ? socks_types_sizes_dict['Детск.'] : socks_types_sizes_dict[gender_value];
+    const socks_operation_dict = socksSizeGroupsWithSelected(socksChildrenSelected()
+        ? socks_types_sizes_dict['Детск.'] : socks_types_sizes_dict[gender_value]);
     // Iterate over each clothing type and its sizes
     for (let clothingType in socks_operation_dict) {
         console.log(socks_operation_dict);

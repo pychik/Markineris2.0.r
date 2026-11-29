@@ -53,6 +53,26 @@ def parse_socks_children(value: str, gender: str, size_type: str, size: str = ''
     raise SizeTypeException('В колонке «Детский товар» укажите «Да» или «Нет».')
 
 
+def validate_adult_socks_size(value: str, size_type: str) -> None:
+    """Keep existing custom sizes within the bounds accepted by the web form."""
+    if size_type == 'РОССИЯ' and value == 'ЕДИНЫЙ РАЗМЕР':
+        return
+    if size_type == 'МЕЖДУНАРОДНЫЙ':
+        if value == 'ONE SIZE' or re.fullmatch(r'[A-Z]+\+?', value, re.IGNORECASE):
+            return
+        if value.upper() in {'XXS-S', 'S-L', 'XL-XXXL'}:
+            return
+    if re.fullmatch(r'\d+', value) and 1 <= int(value) <= 100:
+        return
+    if re.fullmatch(r'\d+-\d+', value):
+        first, last = map(int, value.split('-'))
+        if 1 <= first < last <= 100 and (
+            last - first <= 4 or value in {'31-36', '36-41', '41-46'}
+        ):
+            return
+    raise SizeTypeException(f'Недопустимый взрослый размер: {value} ({size_type}).')
+
+
 def validate_socks_sizes(sizes: list, is_children: bool, gender: str) -> None:
     """Keep adult and child grids separate, including requests bypassing the UI."""
     if gender == 'Детск.' and not is_children:
@@ -71,12 +91,16 @@ def validate_socks_sizes(sizes: list, is_children: bool, gender: str) -> None:
                 raise SizeTypeException('Выберите международный размер из детской сетки.')
             if not is_children and value in CHILDREN_INTERNATIONAL:
                 raise SizeTypeException('Для этого размера включите «Детский товар».')
+            if not is_children:
+                validate_adult_socks_size(value, size_type)
         elif size_type == 'РОССИЯ':
             child_sizes = set(CHILDREN_INTERNATIONAL) | {'7'}
             if is_children and value not in child_sizes | {'ЕДИНЫЙ РАЗМЕР'}:
                 raise SizeTypeException('Выберите российский размер из детской сетки.')
             if not is_children and value in child_sizes:
                 raise SizeTypeException('Для этого размера включите «Детский товар».')
+            if not is_children:
+                validate_adult_socks_size(value, size_type)
         else:
             raise SizeTypeException(f'Неизвестный тип размера носков: {size_type}.')
 

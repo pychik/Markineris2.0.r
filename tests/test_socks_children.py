@@ -109,6 +109,69 @@ class SocksChildrenTests(unittest.TestCase):
             validate_socks_sizes([(size, 1, kind)], False, 'Жен.')
         validate_socks_sizes([('ONE SIZE', 1, 'МЕЖДУНАРОДНЫЙ'), ('12', 1, 'РОССИЯ')], True, 'Муж.')
 
+    def test_adult_size_validation_keeps_catalog_and_custom_sizes(self):
+        for gender in ['Жен.', 'Муж.', 'Унисекс', 'Без указания пола']:
+            for kind, sizes in self.settings.Socks.SIZE_ALL_DICT[gender].items():
+                for size, _hint in sizes:
+                    with self.subTest(gender=gender, kind=kind, size=size):
+                        actual_type = self.get_type(size, kind)
+                        validate_socks_sizes([(size, 1, actual_type)], False, gender)
+        for kind, size in [('РОССИЯ', '68-70'), ('РОССИЯ', '72'), ('РОССИЯ', '100'),
+                           ('МЕЖДУНАРОДНЫЙ', 's'), ('МЕЖДУНАРОДНЫЙ', 'S+'),
+                           ('МЕЖДУНАРОДНЫЙ', 'XXS-S')]:
+            validate_socks_sizes([(size, 1, kind)], False, 'Унисекс')
+        for kind, size in [('РОССИЯ', '0-3'), ('РОССИЯ', '999'), ('РОССИЯ', '0'),
+                           ('РОССИЯ', '25-23'), ('РОССИЯ', '23-99'), ('РОССИЯ', '99-101'),
+                           ('РОССИЯ', 'S'), ('МЕЖДУНАРОДНЫЙ', '999'),
+                           ('МЕЖДУНАРОДНЫЙ', '0-3'), ('МЕЖДУНАРОДНЫЙ', '??')]:
+            with self.subTest(kind=kind, size=size):
+                with self.assertRaises(SizeTypeException):
+                    validate_socks_sizes([(size, 1, kind)], False, 'Унисекс')
+
+    def test_crm_children_indicator_includes_socks_and_clothes(self):
+        import sqlite3
+
+        tree = ast.parse((ROOT/'app/utilities/sql_categories_aggregations.py').read_text())
+        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef)
+                   and node.name == 'SQLQueryCategoriesAll')
+        tables = next(node.value for node in cls.body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == 'CATEGORY_TABLES'
+                              for target in node.targets))
+
+        def entry(mapping, key):
+            return next(value for node, value in zip(mapping.keys, mapping.values)
+                        if ast.literal_eval(node) == key)
+
+        expression = ast.literal_eval(entry(entry(entry(tables, 'default'), 'fields'), 'has_children'))
+
+        class BoolOr:
+            def __init__(self):
+                self.value = None
+
+            def step(self, value):
+                if value is not None:
+                    self.value = bool(self.value) or bool(value)
+
+            def finalize(self):
+                return self.value
+
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.create_aggregate('BOOL_OR', 1, BoolOr)
+        db.executescript('''
+            CREATE TABLE orders (id INTEGER);
+            CREATE TABLE clothes (order_id INTEGER, is_children BOOLEAN);
+            CREATE TABLE socks (order_id INTEGER, is_children BOOLEAN);
+            INSERT INTO orders VALUES (1), (2), (3), (4), (5), (6);
+            INSERT INTO clothes VALUES (1, 1), (2, 0);
+            INSERT INTO socks VALUES (3, 1), (4, 0), (5, 0), (5, 1);
+        ''')
+        rows = db.execute(f'''SELECT o.id, {expression} FROM orders o
+            LEFT JOIN clothes cl ON cl.order_id=o.id
+            LEFT JOIN socks sk ON sk.order_id=o.id
+            GROUP BY o.id ORDER BY o.id''').fetchall()
+        self.assertEqual(rows, [(1, 1), (2, 0), (3, 1), (4, 0), (5, 1), (6, 0)])
+
     def test_excel_flag_is_explicit_and_old_templates_are_supported(self):
         self.assertTrue(parse_socks_children('', 'Детск.', 'РОССИЯ'))
         self.assertTrue(parse_socks_children('nan', 'Муж.', 'month'))
@@ -297,7 +360,8 @@ class SocksChildrenTests(unittest.TestCase):
         self.assertEqual([item.weight_grams for item in order.socks], [100] * len(modes))
         self.assertEqual(order.socks[0].sizes_quantities[0].size, '1,5')
         for kind, size, flag in [('ДЛИНА СТОПЫ', '6-8', 'Да'), ('ДЛИНА СТОПЫ', '32-34', ''),
-                                 ('РОССИЯ', '28', 'Нет'), ('years', '15', '')]:
+                                 ('РОССИЯ', '28', 'Нет'), ('years', '15', ''),
+                                 ('РОССИЯ', '0-3', ''), ('МЕЖДУНАРОДНЫЙ', '999', '')]:
             with self.subTest(kind=kind, size=size, flag=flag):
                 invalid = [['Бренд', 'A1', 'НОСКИ', 'БЕЛЫЙ', 'Унисекс', kind, size,
                             'Хлопок', '6115950000', '2', 'РОССИЯ', '', '', '', flag]]
