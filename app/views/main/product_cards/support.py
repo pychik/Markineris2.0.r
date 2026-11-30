@@ -12,7 +12,7 @@ from werkzeug.datastructures import ImmutableMultiDict
 
 from config import settings
 from utilities.socks_children import normalize_socks_size, validate_socks_sizes
-from utilities.clothes_tnved_content import LEATHER_TNVED_CONTENT_RULE, clothes_tnved_content_error
+from utilities.clothes_tnved_content import CLOTHES_TNVED_CONTENT_RULES, clothes_tnved_content_error
 from logger import logger
 from models import db, Clothes, LinenSizesUnits, ProductCard, ClothesQuantitySize, Shoe, ShoeQuantitySize, Socks, \
     SocksQuantitySize, Linen, LinenQuantitySize, LinenSetItem, Parfum, Cosmetics, Toys, ModerationStatus
@@ -398,7 +398,7 @@ def helper_clothes_info(subcategory: str | None) -> Union[Response,  dict[str, A
 
     clothes_content = settings.Clothes.CLOTHES_CONTENT
     clothes_nat_content = settings.Clothes.CLOTHES_NAT_CONTENT
-    clothes_tnved_content_rule = LEATHER_TNVED_CONTENT_RULE
+    clothes_tnved_content_rule = CLOTHES_TNVED_CONTENT_RULES
     # colors = settings.Clothes.COLORS
     colors = get_colors()
     genders = settings.Clothes.GENDERS
