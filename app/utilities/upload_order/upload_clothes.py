@@ -190,7 +190,7 @@ class ValidateClothesMixin:
     def _content(order_list: list, value: str, row_num: int, col: str, pos: int,
                  ) -> Optional[str]:
 
-        order_list[row_num - settings.Clothes.UPLOAD_STANDART_ROW][pos] = value.capitalize().replace('\n', ' ')
+        order_list[row_num - settings.Clothes.UPLOAD_STANDART_ROW][pos] = value.capitalize()
         return
 
     @staticmethod

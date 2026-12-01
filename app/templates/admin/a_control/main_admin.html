@@ -2,7 +2,8 @@
 
 {% block admin_panel %}
 
-<div class="container-fluid pb-4 content-main">
+<link rel="stylesheet" href="{{ url_for('static', filename='main_v2/css/admin_control.css', v='1') }}">
+<div class="container-fluid pb-4 content-main admin-control-panel">
     <div class="alert bg-light" role="alert">
         <div class="front text-center">
                 <h1 class="mb-5 fs-2">Панель администратора</h1>
@@ -41,7 +42,7 @@
         </div>
     {% endif %}
 
-    <div class="row g-3">
+    <div class="row g-3 admin-control-menu">
         {% if current_user.role == "superuser" %}
             <div class="col-lg-3">
                 <div class="fw-bold mb-3">Управление админами</div>

@@ -1,12 +1,14 @@
 (function () {
     const config = document.getElementById('clothesTnvedContentRule');
     if (!config) return;
-    const rule = JSON.parse(config.textContent);
-    const materialPattern = new RegExp(rule.materialPattern, 'i');
+    const rules = JSON.parse(config.textContent).map(rule => ({
+        ...rule, materialPattern: new RegExp(rule.materialPattern, 'i'),
+    }));
 
     function getError(code, content) {
-        return String(code || '').trim().startsWith(rule.prefix) &&
-            !materialPattern.test(String(content || '')) ? rule.message : '';
+        const matched = rules.find(rule => String(code || '').trim().startsWith(rule.prefix)
+            && !rule.materialPattern.test(String(content || '')));
+        return matched ? matched.message : '';
     }
 
     function check(code) {
@@ -24,7 +26,9 @@
         const error = getError(tnved.value, content.value);
         const feedback = document.getElementById('tnved_nv_feedback');
         if (!error) {
-            if (feedback && feedback.textContent.startsWith(rule.message)) feedback.textContent = '';
+            if (feedback && rules.some(rule => feedback.textContent.startsWith(rule.message))) {
+                feedback.textContent = '';
+            }
             return;
         }
         tnved.value = '';

@@ -1,3 +1,48 @@
+function socksChildrenSelected() {
+    return Boolean(document.getElementById('is_children')?.checked);
+}
+
+function socksSyncChildrenSwitch() {
+    const toggle = document.getElementById('is_children');
+    if (!toggle) return;
+    toggle.classList.toggle('bg-warning', toggle.checked);
+    toggle.classList.toggle('border-warning', toggle.checked);
+}
+
+function socksClearSelectedSizes() {
+    const block = document.getElementById('sizes_quantity');
+    const hadSizes = Boolean(block?.querySelector('[name="size"]'));
+    if (block) block.innerHTML = '';
+    const modal = document.getElementById('sizesSocksDiv');
+    if (modal) modal.innerHTML = '';
+    if (typeof setSocks === 'function') setSocks();
+    if (hadSizes) make_message('Размеры текущей позиции очищены. Выберите размеры для нового типа товара.', 'warning');
+}
+
+function socksChildrenChanged() {
+    if (document.getElementById('is_children')?.disabled) return;
+    if (socksChildrenSelected()) {
+        $('#gender').val('Без указания пола').trigger('change.select2');
+    } else if (document.getElementById('gender')?.value === 'Детск.') {
+        $('#gender').val('').trigger('change.select2');
+    }
+    socksSyncChildrenSwitch();
+    socksClearSelectedSizes();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    socksSyncChildrenSwitch();
+    $('#gender').on('change.socksChildren', function () {
+        if (document.getElementById('is_children')?.disabled) return;
+        if (this.value === 'Детск.') {
+            document.getElementById('is_children').checked = true;
+            $(this).val('Без указания пола').trigger('change.select2');
+        }
+        socksSyncChildrenSwitch();
+        socksClearSelectedSizes();
+    });
+});
+
 function socks_check_sizes_quantity_valid() {
     var sizes = document.querySelectorAll('[id=size_info]');
     const quantities = document.querySelectorAll('#sizes_quantity input[name="quantity"]');
@@ -9,8 +54,8 @@ function isValidSocksQuantity(value) {
     return /^[0-9]+$/.test(value) && Number(value) >= 1 && Number(value) <= 100000000;
 }
 
-function socksSizeInputId(size) {
-    return `size_${String(size).replace(/[^0-9A-Za-zА-Яа-яЁё_-]/g, '_')}`;
+function socksSizeInputId(size, sizeType) {
+    return `size_${String(`${sizeType || ''}_${size}`).replace(/[^0-9A-Za-zА-Яа-яЁё_-]/g, '_')}`;
 }
 
 function normalizeSocksSizeType(size, sizeType) {
@@ -88,7 +133,7 @@ function socks_perform_pos_add(async_flag, url) {
 
 
 function show_socks_pos(index, trademark, type, color, pos_quantity, box_quantity, all_quantity, sq_list, content,
-                          gender, country, edit_link, copy_link, delete_link, csrf_token) {
+                          gender, country, edit_link, copy_link, delete_link, csrf_token, is_children = false) {
     let main = document.getElementById('ShowModalTable');
     main.innerHTML = '';
     let sq_block = ''
@@ -224,7 +269,7 @@ function show_socks_pos(index, trademark, type, color, pos_quantity, box_quantit
                         <div class="important-card__prop">
                           Пол
                         </div>
-                        <div class="important-card__val">${gender}</div>
+                        <div class="important-card__val">${gender}${is_children ? '<br><strong>Детский товар</strong>' : ''}</div>
                     </div>
                     <div class="important-card__item">
                         <div class="important-card__prop">
@@ -405,6 +450,8 @@ function socks_clear_pos() {
     $('#type').val('').trigger("change");
     $('#customColor').val("");
     $('#color').val('').trigger("change");
+    $('#is_children').prop('checked', false);
+    socksSyncChildrenSwitch();
     $('#gender').val('').trigger("change");
     $('#multi_content').val('').trigger("change");
     $('#country').val('').trigger("change");
@@ -650,6 +697,20 @@ function check_socks_size_on_add(value) {
     }
 }
 
+function socksSizeGroupsWithSelected(groups) {
+    const result = Object.fromEntries(Object.entries(groups).map(([kind, sizes]) => [kind, [...sizes]]));
+    document.querySelectorAll('#sizes_quantity .important-card__size').forEach(item => {
+        const size = item.querySelector('#size_info').textContent.trim();
+        const kind = item.querySelector('#size_type_info').textContent.trim();
+        const alreadyListed = Object.entries(result).some(([group, sizes]) =>
+            sizes.some(entry => entry[0] === size && normalizeSocksSizeType(size, group) === kind));
+        if (!alreadyListed && Object.prototype.hasOwnProperty.call(result, kind)) {
+            result[kind].push([size, '']);
+        }
+    });
+    return result;
+}
+
 function chooseSizeSocks() {
     let divBlock = document.getElementById('sizesSocksDiv');
     let content = '';
@@ -661,12 +722,14 @@ function chooseSizeSocks() {
     if (!socks_types_sizes_dict.hasOwnProperty(gender_value)){
         make_message('Указан некорректный пол', 'error');
     }
-    let socks_operation_dict = socks_types_sizes_dict[gender_value];
+    const socks_operation_dict = socksSizeGroupsWithSelected(socksChildrenSelected()
+        ? socks_types_sizes_dict['Детск.'] : socks_types_sizes_dict[gender_value]);
     // Iterate over each clothing type and its sizes
     for (let clothingType in socks_operation_dict) {
         console.log(socks_operation_dict);
         if (socks_operation_dict.hasOwnProperty(clothingType)) {
             let sizes = socks_operation_dict[clothingType];
+            const groupId = `socks_size_group_${Object.keys(socks_operation_dict).indexOf(clothingType)}`;
 
 
 
@@ -676,12 +739,12 @@ function chooseSizeSocks() {
             // Create HTML for collapsible div
             content += `
                 <div class="accordion-item">
-                    <h2 class="accordion-header" id="heading_${clothingType}">
-                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse_${clothingType}" aria-expanded="false" aria-controls="collapse_${clothingType}">
-                            ${clothingType}
+                    <h2 class="accordion-header" id="heading_${groupId}">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse_${groupId}" aria-expanded="false" aria-controls="collapse_${groupId}">
+                            ${clothingType === 'month' ? 'ВОЗРАСТ — МЕСЯЦЫ' : clothingType === 'years' ? 'ВОЗРАСТ — ГОДЫ' : clothingType}
                         </button>
                     </h2>
-                    <div id="collapse_${clothingType}" class="accordion-collapse collapse" aria-labelledby="heading_${clothingType}">
+                    <div id="collapse_${groupId}" class="accordion-collapse collapse" aria-labelledby="heading_${groupId}">
                         <div class="accordion-body">
                             <div class="row">${sizesBlock}</div>
                         </div>
@@ -714,8 +777,8 @@ function chooseSizeSocks() {
     enableAllTooltips();
 }
 
-function setQuantitySize(size) {
- let quantityInput = document.getElementById(socksSizeInputId(size));
+function setQuantitySize(size, sizeType) {
+ let quantityInput = document.getElementById(socksSizeInputId(size, sizeType));
 
     if (quantityInput.disabled) {
         quantityInput.classList.remove('input-light-grey');
@@ -801,7 +864,7 @@ function create_size_blocks(sizes, clothingType){
     let sizesBlock = '';
     for (let i = 0; i < sizes.length; i++) {
         let size = sizes[i];
-        let inputId = socksSizeInputId(size[0]);
+        let inputId = socksSizeInputId(size[0], clothingType);
         let sizeAlreadyExists = false;
         let quantity = 0;
         let effectiveSizeType = normalizeSocksSizeType(size[0], clothingType);
@@ -825,7 +888,7 @@ function create_size_blocks(sizes, clothingType){
                 <div class="col-md-5 border-bottom border-0 border-warning text-center mt-1" >
 
                     <div class="row">
-                        <div class="col-4 my-2" onclick="setQuantitySize('${size[0]}');">
+                        <div class="col-4 my-2" onclick="setQuantitySize('${size[0]}', '${clothingType}');">
                             <span style="cursor: pointer">${size[0]}</span>
                         </div>
                         <div class="col-6">
@@ -851,7 +914,7 @@ function create_size_blocks(sizes, clothingType){
             sizesBlock += `
                 <div class="col-md-5 border-bottom border-0 border-warning text-center mt-1" >
                     <div class="row">
-                        <div class="col-4 my-2" onclick="setQuantitySize('${size[0]}');"><span style="cursor: pointer">${size[0]}</span></div>
+                        <div class="col-4 my-2" onclick="setQuantitySize('${size[0]}', '${clothingType}');"><span style="cursor: pointer">${size[0]}</span></div>
                         <div class="col-6"><input type="number" class="form-control ms-1"
                          min="1" max="100000000" step="1" id="${inputId}" name="${inputId}" value="${quantity}" placeholder="0"
                          data-size-value="${size[0]}" data-size-type="${clothingType}" onchange="check_socks_quantity_input(this);updateSizesQuantityBlock()"></div>
