@@ -18,6 +18,8 @@ from utilities.categories_data.accessories_data import normalize_clothes_type_fo
 from utilities.helpers.helpers_checks import _check_linen_compatibility, _check_clothes_compatibility, \
     _check_shoes_compatibility, _check_socks_compatibility, _check_parfum_compatibility, _check_country_by_rd, rd_name_clean
 from utilities.exceptions import SizeTypeException
+from utilities.order_quantity import parse_quantity
+from utilities.gtin_orders import validate_order_copy_companies, validate_gtin_fields, validate_gtin_company, apply_size_gtins, parse_size_gtins
 from utilities.saving_helpers import append_or_merge_position, get_clothes_size_type, get_socks_size_type, normalize_article_placeholder, \
     normalize_length_width_size_type, normalize_length_width_size_value, normalize_trademark_placeholder, process_input_str, \
     validate_clothes_size_type_for_subcategory, validate_parfum_trademark
@@ -58,6 +60,9 @@ def save_shoes(order: Order, form_dict: dict, sizes_quantities: list) -> Order:
 
     extend_sq = (ShoeQuantitySize(size=el[0], quantity=el[1]) for el in sizes_quantities)
     new_shoe_order.sizes_quantities.extend(extend_sq)
+    new_shoe_order.gtin, new_shoe_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
+    apply_size_gtins(new_shoe_order, form_dict.get("size_gtins"), sizes_quantities)
     append_or_merge_position(order.shoes, new_shoe_order, settings.Shoes.CATEGORY)
 
     return order
@@ -66,6 +71,8 @@ def save_shoes(order: Order, form_dict: dict, sizes_quantities: list) -> Order:
 def save_clothes(order: Order, form_dict: dict, sizes_quantities: list, subcategory: str = None) -> Order:
     rd_date = datetime.strptime(form_dict.get("rd_date"), '%d.%m.%Y').date() if form_dict.get("rd_date") else None
     article = normalize_article_placeholder(form_dict.get("article"))
+    # Browser form submissions encode textarea line breaks as CRLF.
+    content = (form_dict.get("content") or "").replace('\r\n', ' ').replace('\r', ' ').replace('\n', ' ')[:100]
     normalized_subcategory = subcategory if subcategory else ClothesSubcategories.common.value
     clothes_type = normalize_clothes_type_for_subcategory(form_dict.get("type"), normalized_subcategory)
 
@@ -74,7 +81,7 @@ def save_clothes(order: Order, form_dict: dict, sizes_quantities: list, subcateg
                                 type=clothes_type,
                                 is_children=form_dict.get("is_children") == "yes",
                                 color=form_dict.get("color"),
-                                content=form_dict.get("content")[:101], box_quantity=form_dict.get("box_quantity"),
+                                content=content, box_quantity=form_dict.get("box_quantity"),
                                 gender=form_dict.get("gender"), country=form_dict.get("country"),
                                 tnved_code=form_dict.get("tnved_code"), article_price=form_dict.get("article_price"),
                                 tax=form_dict.get("tax"), rd_type=form_dict.get("rd_type"),
@@ -90,6 +97,9 @@ def save_clothes(order: Order, form_dict: dict, sizes_quantities: list, subcateg
         for el in sizes_quantities
     )
     new_clothes_order.sizes_quantities.extend(extend_sq)
+    new_clothes_order.gtin, new_clothes_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
+    apply_size_gtins(new_clothes_order, form_dict.get("size_gtins"), sizes_quantities)
     append_or_merge_position(order.clothes, new_clothes_order, settings.Clothes.CATEGORY)
     return order
 
@@ -117,6 +127,9 @@ def save_socks(order: Order, form_dict: dict, sizes_quantities: list) -> Order:
         for el in sizes_quantities
     )
     new_socks_order.sizes_quantities.extend(extend_sq)
+    new_socks_order.gtin, new_socks_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
+    apply_size_gtins(new_socks_order, form_dict.get("size_gtins"), sizes_quantities)
     append_or_merge_position(order.socks, new_socks_order, settings.Socks.CATEGORY)
     return order
 
@@ -156,6 +169,9 @@ def save_linen(order: Order, form_dict: dict, sizes_quantities: list) -> Order:
         extend_sq = (LinenQuantitySize(size=el[0], unit=el[1], quantity=el[2]) for el in sizes_quantities)
         new_linen_order.sizes_quantities.extend(extend_sq)
 
+    new_linen_order.gtin, new_linen_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
+    apply_size_gtins(new_linen_order, form_dict.get("size_gtins"), sizes_quantities)
     append_or_merge_position(order.linen, new_linen_order, settings.Linen.CATEGORY)
     return order
 
@@ -176,6 +192,8 @@ def save_parfum(order: Order, form_dict: dict) -> Order:
                               rd_name=rd_name_clean(form_dict.get("rd_name")),
                               rd_date=rd_date)
 
+    new_parfum_order.gtin, new_parfum_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
     append_or_merge_position(order.parfum, new_parfum_order, settings.Parfum.CATEGORY)
     return order
 
@@ -195,12 +213,7 @@ def save_cosmetics(order: Order, form_dict: dict, subcategory: str) -> Order:
     if complectation.lower() in {"none", "null", "undefined"}:
         complectation = ""
 
-    try:
-        quantity = int(quantity_raw)
-    except (TypeError, ValueError):
-        quantity = 1
-    if quantity < 1:
-        quantity = 1
+    quantity = parse_quantity(quantity_raw)
 
     try:
         nominal_quantity = int(nominal_quantity_raw) if nominal_quantity_raw not in (None, "") else None
@@ -250,6 +263,8 @@ def save_cosmetics(order: Order, form_dict: dict, subcategory: str) -> Order:
         sl_date_to=sl_date_to,
     )
 
+    new_cosmetics_order.gtin, new_cosmetics_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
     append_or_merge_position(order.cosmetics, new_cosmetics_order, settings.Cosmetics.CATEGORY)
     return order
 
@@ -257,12 +272,7 @@ def save_cosmetics(order: Order, form_dict: dict, subcategory: str) -> Order:
 def save_toys(order: Order, form_dict: dict, subcategory: str) -> Order:
     quantity_raw = form_dict.get("quantity")
     service_life_raw = form_dict.get("service_life")
-    try:
-        quantity = int(quantity_raw)
-    except (TypeError, ValueError):
-        quantity = 1
-    if quantity < 1:
-        quantity = 1
+    quantity = parse_quantity(quantity_raw)
 
     try:
         service_life = int(service_life_raw) if service_life_raw not in (None, "") else None
@@ -325,11 +335,19 @@ def save_toys(order: Order, form_dict: dict, subcategory: str) -> Order:
         quantity=quantity,
     )
 
+    new_toys_order.gtin, new_toys_order.gtin_company_key = validate_gtin_fields(
+        form_dict.get("gtin"), form_dict.get("gtin_company_key"))
     append_or_merge_position(order.toys, new_toys_order, settings.Toys.CATEGORY)
     return order
 
 
 def common_save_db(order: Order, form_dict: dict, category: str, subcategory: str = None, sizes_quantities: list = None) -> Order:
+    gtin, company_key = validate_gtin_fields(form_dict.get("gtin"), form_dict.get("gtin_company_key"))
+    if gtin:
+        validate_gtin_company(getattr(order, settings.CATEGORIES_DICT[category]), gtin, company_key)
+    size_mapping = parse_size_gtins(form_dict.get("size_gtins"))
+    for size_gtin, size_key in (size_mapping or {}).values():
+        validate_gtin_company(getattr(order, settings.CATEGORIES_DICT[category]), size_gtin, size_key)
     weight_raw = str(form_dict.get("weight_grams") or "").strip()
     if not weight_raw.isdecimal() or int(weight_raw) <= 0:
         raise ValueError("Укажите общий вес позиции в граммах: целое число больше 0")
@@ -379,6 +397,7 @@ def common_save_copy_order(u_id: int, user: User, category: str, order: Order) -
             settings.Toys.CATEGORY: 'toys',
         }
         source_positions = getattr(order, category_position_attribute.get(category, ''), ())
+        validate_order_copy_companies(order, source_positions)
         copyable_positions = [position for position in source_positions if position.weight_grams and position.weight_grams > 0]
         skipped_count = len(source_positions) - len(copyable_positions)
         if skipped_count:
@@ -413,9 +432,11 @@ def common_save_copy_order(u_id: int, user: User, category: str, order: Order) -
                 new_order = save_copy_order_toys(order_category_list=copyable_positions, new_order=new_order)
 
         user.orders.append(new_order)
+        db.session.flush()
+        new_order_id = new_order.id
         db.session.commit()
 
-        return Order.query.with_entities(Order.id).filter_by(user_id=u_id).order_by(desc(Order.id)).first().id
+        return new_order_id
     except Exception as e:
         db.session.rollback()
         message = f"{settings.Messages.ORDER_ADD_ERROR} {e}"
@@ -446,8 +467,10 @@ def save_copy_order_shoes(order_category_list: list[Shoe], new_order: Order) -> 
                                 tnved_code=shoe.tnved_code, article_price=shoe.article_price,
                                 tax=shoe.tax, rd_type=shoe.rd_type, rd_name=shoe.rd_name.replace('№', ''), rd_date=shoe.rd_date,
                                 fast_order_company_id=shoe.fast_order_company_id,
+            gtin=getattr(shoe, "gtin", None), gtin_company_key=getattr(shoe, "gtin_company_key", None),
                                 sizes_quantities=list((ShoeQuantitySize(
                                     size=sq.size,
+                                    gtin=getattr(sq, "gtin", None), gtin_company_key=getattr(sq, "gtin_company_key", None),
                                     quantity=sq.quantity,
                                     is_approved=_copy_pc_approval_flag(new_order, sq),
                                 )
@@ -486,6 +509,7 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
                 continue
             new_sq = ClothesQuantitySize(
                 size=normalize_length_width_size_value(sq.size, sq.size_type),
+                gtin=getattr(sq, "gtin", None), gtin_company_key=getattr(sq, "gtin_company_key", None),
                 quantity=sq.quantity,
                 size_type=normalized_size_type,
                 is_approved=_copy_pc_approval_flag(new_order, sq),
@@ -505,6 +529,7 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
             rd_type=clothes.rd_type, rd_name=clothes.rd_name.replace('№', ''),
             rd_date=clothes.rd_date, subcategory=clothes.subcategory,
             fast_order_company_id=clothes.fast_order_company_id,
+            gtin=getattr(clothes, "gtin", None), gtin_company_key=getattr(clothes, "gtin_company_key", None),
             sizes_quantities=new_sizes
         )
         append_or_merge_position(new_order.clothes, new_clothes, settings.Clothes.CATEGORY,
@@ -535,6 +560,7 @@ def save_copy_order_socks(order_category_list: list[Socks], new_order: Order) ->
         for sq in sock.sizes_quantities:
             new_sq = SocksQuantitySize(
                 size=normalize_length_width_size_value(sq.size, sq.size_type),
+                gtin=getattr(sq, "gtin", None), gtin_company_key=getattr(sq, "gtin_company_key", None),
                 quantity=sq.quantity,
                 size_type=normalize_length_width_size_type(sq.size_type),
                 is_approved=_copy_pc_approval_flag(new_order, sq),
@@ -550,6 +576,7 @@ def save_copy_order_socks(order_category_list: list[Socks], new_order: Order) ->
             rd_type=sock.rd_type, rd_name=rd_name_clean(sock.rd_name),
             rd_date=sock.rd_date,
             fast_order_company_id=sock.fast_order_company_id,
+            gtin=getattr(sock, "gtin", None), gtin_company_key=getattr(sock, "gtin_company_key", None),
             sizes_quantities=new_sizes
         )
         append_or_merge_position(new_order.socks, new_socks, settings.Socks.CATEGORY,
@@ -594,9 +621,11 @@ def save_copy_order_linen(order_category_list: list[Linen], new_order: Order) ->
                                      tax=linen.tax, rd_type=linen.rd_type, rd_name=linen.rd_name.replace('№', ''),
                                      rd_date=linen.rd_date,
                                      fast_order_company_id=linen.fast_order_company_id,
+            gtin=getattr(linen, "gtin", None), gtin_company_key=getattr(linen, "gtin_company_key", None),
                                      sizes_quantities=[
                 LinenQuantitySize(
                     size=sq.size,
+                    gtin=getattr(sq, "gtin", None), gtin_company_key=getattr(sq, "gtin_company_key", None),
                     unit=sq.unit,
                     quantity=sq.quantity,
                     is_approved=_copy_pc_approval_flag(new_order, sq),
@@ -664,6 +693,7 @@ def save_copy_order_parfum(order_category_list: list[Parfum], new_order: Order) 
             rd_date=parfum.rd_date,
             is_approved=_copy_pc_approval_flag(new_order, parfum),
             fast_order_company_id=parfum.fast_order_company_id,
+            gtin=getattr(parfum, "gtin", None), gtin_company_key=getattr(parfum, "gtin_company_key", None),
         )
         append_or_merge_position(new_order.parfum, new_parfum, settings.Parfum.CATEGORY)
         kept_parfum_count += 1
@@ -719,6 +749,7 @@ def save_copy_order_cosmetics(order_category_list: list[Cosmetics], new_order: O
             sl_date_to=cosmetics.sl_date_to,
             is_approved=_copy_pc_approval_flag(new_order, cosmetics),
             fast_order_company_id=cosmetics.fast_order_company_id,
+            gtin=getattr(cosmetics, "gtin", None), gtin_company_key=getattr(cosmetics, "gtin_company_key", None),
         )
         append_or_merge_position(new_order.cosmetics, new_cosmetics, settings.Cosmetics.CATEGORY)
     if not new_order.cosmetics:
@@ -765,6 +796,7 @@ def save_copy_order_toys(order_category_list: list[Toys], new_order: Order) -> O
             quantity=toy.quantity,
             is_approved=_copy_pc_approval_flag(new_order, toy),
             fast_order_company_id=toy.fast_order_company_id,
+            gtin=getattr(toy, "gtin", None), gtin_company_key=getattr(toy, "gtin_company_key", None),
         )
         append_or_merge_position(new_order.toys, new_toys, settings.Toys.CATEGORY)
     if not new_order.toys:

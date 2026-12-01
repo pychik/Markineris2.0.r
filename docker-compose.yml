@@ -2,14 +2,16 @@ version: "3.8"
 
 services:
   nginx:
-    image: nginx:1.25.2
+    # Mainline security release; official Docker Hub linux/amd64 manifest.
+    image: nginx:1.31.9@sha256:5b9ebb95001cc4f5242fbc3e1a9ac76d313c8ba197c7e5803a77d3f7879f0cda
     container_name: nginx
     volumes:
       - ./maintenance/maintenance.html:/usr/share/nginx/html/maintenance.html
       - ./maintenance:/app/maintenance
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf
-      - ./nginx/ssl/ssl_cert.crt:/etc/ssl/certs/bundle.crt
-      - ./nginx/ssl/ssl_pk.key:/etc/ssl/private/default.key
+      # Mount directories so renewed certificate symlinks remain visible.
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/lib/letsencrypt:/var/www/letsencrypt:ro
       - /etc/localtime:/etc/localtime:ro
       - /var/log/nginx/:/var/log/nginx/
     ports:
