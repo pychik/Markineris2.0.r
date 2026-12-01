@@ -262,6 +262,7 @@ class SocksChildrenTests(unittest.TestCase):
                   get_socks_size_type=self.get_type, normalize_article_placeholder=lambda value: value,
                   normalize_trademark_placeholder=lambda value: value, process_input_str=lambda value: value,
                   rd_name_clean=lambda value: value, validate_gtin_fields=lambda *args: (None, None),
+                  apply_size_gtins=lambda *args: None,
                   append_or_merge_position=lambda items, item, *args, **kw: items.append(item),
                   _check_socks_compatibility=lambda item: None, _copy_pc_approval_flag=lambda *args: False,
                   normalize_length_width_size_value=lambda size, kind: size,
