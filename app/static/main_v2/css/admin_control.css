@@ -1,0 +1,43 @@
+.admin-control-menu {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+  gap:24px;
+  margin:0;
+}
+.admin-control-menu > [class*="col-"] {
+  width:auto;
+  min-width:0;
+  padding:0;
+  margin-top:0;
+}
+.admin-control-menu .btn {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  padding:.5rem .75rem;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.admin-control-menu .btn > .badge {
+  position:static!important;
+  transform:none!important;
+  margin-left:.35em;
+  vertical-align:middle;
+}
+.admin-control-panel .search-form {
+  min-width:0;
+  padding:20px;
+}
+.admin-control-panel .search-form .input-group {
+  flex-wrap:nowrap;
+}
+.admin-control-panel .search-form .form-control {
+  min-width:0;
+}
+.admin-control-panel .search-form .input-group-append {
+  flex:0 0 auto;
+}
+.admin-control-panel .cards__title {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
