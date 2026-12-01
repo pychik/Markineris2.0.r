@@ -5,7 +5,7 @@ from uuid import uuid4
 from flask import flash, jsonify, render_template, redirect, url_for, request, Response
 from flask_login import current_user
 from sqlalchemy import text, desc, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from config import settings
 from logger import logger
@@ -17,6 +17,7 @@ from models import (
     Order,
     User,
     RestoreLink,
+    EmailMessage,
     Price,
     ServiceAccount,
     UserTransaction,
@@ -33,7 +34,6 @@ from utilities.support import (
     url_encrypt,
     url_decrypt,
     check_email,
-    check_user_messages,
     helper_get_order_notification,
     helper_get_current_sa,
     helper_check_promo,
@@ -100,62 +100,79 @@ def h_change_user_password(u_id: int) -> Response:
 
 
 def h_get_restore_link() -> Response:
-    if current_user.is_authenticated and current_user.role in [settings.ADMIN_USER, settings.SUPER_USER]:
-        flash(message=f"{settings.Messages.GET_RESTORE_LINK_ADMINS_ERROR}", category='error')
-        return redirect(url_for('user_cp.user_control_panel', u_id=current_user.id))
-    if current_user.is_authenticated and current_user.role == settings.ORD_USER:
-        flash(message=f"{settings.Messages.GET_RESTORE_LINK_USERS_ERROR}", category='error')
-        return redirect(url_for('user_cp.user_control_panel', u_id=current_user.id))
+    """Return JSON for AJAX callers and preserve redirects for ordinary forms."""
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
-    user_email = request.form.get("user_email")
-    if not check_email(email=user_email):
-        flash(message=settings.Messages.GET_RESTORE_LINK_EMAIL_DUPLICATE_ERROR, category='error')
-        return redirect(url_for('auth.login'))
+    def respond(message, code, http_status=400, redirect_url=None):
+        if is_ajax:
+            response = jsonify(success=http_status == 200, code=code, message=message)
+            response.status_code = http_status
+            return response
+        flash(message=message, category='success' if http_status == 200 else 'error')
+        return redirect(redirect_url or url_for('auth.login'))
 
-    user_info = User.query.filter_by(email=user_email).first()
-    if not user_info:
-        flash(message=f"{settings.Messages.GET_RESTORE_LINK_EMAIL_ERROR}", category='error')
-        return redirect(url_for('auth.login'))
-    if user_info and user_info.role in [settings.ADMIN_USER, settings.SUPER_USER]:
-        flash(message=f"{settings.Messages.GET_RESTORE_LINK_ADMINS_ERROR}", category='error')
-        return redirect(url_for('auth.login'))
+    restricted_roles = [settings.ADMIN_USER, settings.SUPER_USER, settings.MARKINERIS_ADMIN_USER]
+    if current_user.is_authenticated:
+        message = (settings.Messages.GET_RESTORE_LINK_ADMINS_ERROR
+                   if current_user.role in restricted_roles
+                   else settings.Messages.GET_RESTORE_LINK_USERS_ERROR)
+        return respond(message, 'already_authenticated', 403,
+                       url_for('user_cp.user_control_panel', u_id=current_user.id))
 
-    else:
-        time_now = datetime.now().strftime("%Y_%m_%d %H_%M_%S")
+    user_email = (request.form.get('user_email') or '').strip()
+    if not user_email or len(user_email) > 254 or user_email.count('@') != 1 or any(c.isspace() for c in user_email):
+        return respond('Введите корректный email, указанный при регистрации.', 'invalid_email')
+
+    try:
+        if not check_email(email=user_email):
+            return respond(settings.Messages.GET_RESTORE_LINK_EMAIL_DUPLICATE_ERROR, 'duplicate_email')
+        user_info = User.query.filter_by(email=user_email).first()
+        if not user_info:
+            return respond(settings.Messages.GET_RESTORE_LINK_EMAIL_ERROR, 'email_not_found', 404)
+        if user_info.role in restricted_roles:
+            return respond(settings.Messages.GET_RESTORE_LINK_ADMINS_ERROR, 'role_forbidden', 403)
+
+        now = datetime.now()
+        today_mid = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if user_info.em_messages.filter(EmailMessage.created_at >= today_mid).count() >= settings.EMAIL_USER_SEND_LIMIT:
+            return respond(settings.Messages.EMAIL_SEND_LIMIT_ERROR, 'daily_limit', 429)
+
         active_link = user_info.restore_link.filter_by(status=True).first()
+        if active_link and (now - active_link.created_at).total_seconds() > settings.Mail.EXPIRATION_RESTORE_LINK:
+            active_link.status = False
+            active_link = None
         if active_link:
-            new_link = f"{active_link.link}"
+            new_link = active_link.link
         else:
-            new_link = url_for(
-                'user_cp.create_new_password',
-                r_link=url_encrypt(f"{user_info.id}__{time_now}")
-            )
+            new_link = url_for('user_cp.create_new_password',
+                               r_link=url_encrypt(f"{user_info.id}__{now.strftime('%Y_%m_%d %H_%M_%S')}"))
+            user_info.restore_link.append(RestoreLink(link=new_link))
 
-        try:
-            message = f"<h4>{settings.Mail.RESTORE_LINK_TEXT}</h4>" \
-                      f"<h4><a href=\"{request.host}{new_link}\">ссылке!</a></h4>"
-            if not check_user_messages(user_info=user_info, message=message):
-                return redirect(url_for('auth.login'))
+        absolute_link = request.url_root.rstrip('/') + new_link
+        message = (f"<h4>{settings.Mail.RESTORE_LINK_TEXT}</h4>"
+                   f'<h4><a href="{absolute_link}">ссылке!</a></h4>')
+        # Reserve an attempt and persist the link before sending a usable email.
+        user_info.em_messages.append(EmailMessage(message=message))
+        db.session.add(user_info)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.exception('Could not prepare password recovery email')
+        return respond('Не удалось создать ссылку. Попробуйте позже или обратитесь к своему агенту.',
+                       'storage_error', 500)
 
-            ms = MailSender(user_login_name=user_info.login_name, email=user_info.email,
-                            subject=settings.Mail.RESTORE_LINK_SUBJECT, message=message)
-            ms.send_email()
-            if not active_link:
-                restore_link = RestoreLink(link=new_link)
-                user_info.restore_link.append(restore_link)
-                db.session.add(user_info)
-                db.session.commit()
+    try:
+        result = MailSender(user_login_name=user_info.login_name, email=user_info.email,
+                            subject=settings.Mail.RESTORE_LINK_SUBJECT, message=message).send_email()
+        if not isinstance(result, str) or not result.startswith('success '):
+            return respond('Не удалось отправить письмо. Попробуйте позже или обратитесь к своему агенту.',
+                           'mail_error', 502)
+    except Exception:
+        logger.exception('Could not send password recovery email')
+        return respond('Не удалось отправить письмо. Попробуйте позже или обратитесь к своему агенту.',
+                       'mail_error', 502)
 
-        except IntegrityError as e:
-            db.session.rollback()
-            message = f"{settings.Messages.GET_RESTORE_LINK_COMMON_ERROR}{e}"
-            flash(message=message, category='error')
-            logger.error(message)
-
-            return redirect(url_for('auth.login'))
-
-        flash(message=f"На ваш email {user_email} {settings.Messages.GET_RESTORE_LINK_SUCCESS}")
-        return redirect(url_for('auth.login'))
+    return respond(f"На ваш email {user_email} {settings.Messages.GET_RESTORE_LINK_SUCCESS}", 'sent', 200)
 
 
 def h_user_personal_account(u_id: int, stage: int = None) -> Union[Response, str]:
