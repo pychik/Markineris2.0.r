@@ -8,7 +8,7 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, create_engine, select
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker, lazyload, selectinload
@@ -201,13 +201,17 @@ class GtinOrderTests(unittest.TestCase):
             fields = dict(sizes_quantities=[], set_items=[])
             fields.update(kwargs)
             return NS(**fields)
+        validate_socks_sizes = Mock()
         context = dict(Order=Order, settings=settings, datetime=datetime,
                        normalize_article_placeholder=lambda value: value,
                        normalize_clothes_type_for_subcategory=lambda value, category: value,
                        process_input_str=lambda value: value, rd_name_clean=lambda value: value,
                        ClothesSubcategories=NS(common=NS(value='common')),
                        get_clothes_size_type=lambda *args, **kwargs: 'NORMALIZED',
-                       get_socks_size_type=lambda *args: 'NORMALIZED',
+                       get_socks_size_type=lambda size, kind: (
+                           'МЕЖДУНАРОДНЫЙ' if kind == 'ОСОБЫЕ_РАЗМЕРЫ' else kind),
+                       normalize_socks_size=lambda size, kind: size,
+                       validate_socks_sizes=validate_socks_sizes,
                        validate_gtin_fields=namespace['validate_gtin_fields'],
                        apply_size_gtins=namespace['apply_size_gtins'],
                        append_or_merge_position=lambda positions, position, category, **kwargs: positions.append(position),
@@ -224,6 +228,9 @@ class GtinOrderTests(unittest.TestCase):
             with self.subTest(category=category):
                 raw_sizes = [('100*200', 'см', 2), ('120*200', 'см', 3)] if category == 'linen' else (
                     [('42', 2), ('44', 3)] if category == 'shoes' else [('42', 2, 'РОССИЯ'), ('44', 3, 'ОСОБЫЕ_РАЗМЕРЫ')])
+                if category == 'socks':
+                    # Sock forms submit canonical size types before GTIN mapping.
+                    raw_sizes = [('42', 2, 'РОССИЯ'), ('44', 3, 'МЕЖДУНАРОДНЫЙ')]
                 rows = [dict(size=row[0],
                              size_type=row[2] if category in ('clothes', 'socks') else '',
                              unit=row[1] if category == 'linen' else '',
@@ -241,6 +248,10 @@ class GtinOrderTests(unittest.TestCase):
                 self.assertEqual(position.sizes_quantities[1].gtin, '')
                 self.assertEqual(position.sizes_quantities[1].gtin_company_key, '')
                 self.assertEqual([sq.quantity for sq in position.sizes_quantities], [2, 3])
+                if category == 'socks':
+                    validate_socks_sizes.assert_called_once_with(
+                        [('42', 2, 'РОССИЯ'), ('44', 3, 'МЕЖДУНАРОДНЫЙ')], False, None)
+                    self.assertFalse(position.is_children)
                 position.fast_order_company_id = None
                 for index, sq in enumerate(position.sizes_quantities):
                     sq.id = index + 1
@@ -248,6 +259,8 @@ class GtinOrderTests(unittest.TestCase):
                 copier = load_function('app/utilities/saving_uts.py', 'save_copy_order_' + category, context)
                 self.assertIs(copier([position], target), target)
                 copied, = getattr(target, category)
+                if category == 'socks':
+                    self.assertEqual(copied.is_children, position.is_children)
                 self.assertEqual([(sq.size, sq.quantity, sq.gtin, sq.gtin_company_key) for sq in copied.sizes_quantities],
                                  [(sq.size, sq.quantity, sq.gtin, sq.gtin_company_key) for sq in position.sizes_quantities])
 
@@ -524,7 +537,8 @@ class GtinExportTests(unittest.TestCase):
     def test_local_size_and_box_quantities_survive_gtin_export(self):
         common = NS(CATEGORY='одежда', NUMBER_STANDART='стандарт', CHILDREN_NUMBER_STANDART='детский',
                     TYPES_CODES={}, SYZE_TYPES_CODES={})
-        categories = NS(Clothes=common, Socks=NS(CATEGORY='носки', TYPES_CODES={}, SYZE_TYPES_CODES={}),
+        categories = NS(Clothes=common, Socks=NS(CATEGORY='носки', TYPES_CODES={}, SYZE_TYPES_CODES={},
+                                                NUMBER_STANDART='стандарт', CHILDREN_NUMBER_STANDART='детский'),
                         Cosmetics=NS(CATEGORY='косметика'), Toys=NS(CATEGORY='игрушки'),
                         COUNTRIES_INNER={'РОССИЯ'}, COUNTRIES_CODES={})
         processors = NS(placeholder_export_value=lambda value, kind: value,
@@ -532,6 +546,7 @@ class GtinExportTests(unittest.TestCase):
                         normalize_length_width_size_for_export=lambda value, kind: value,
                         normalize_export_content=lambda value: value, eatp=lambda value, field_type: value)
         ns = dict(settings=categories, OrdersProcessor=processors, datetime=datetime,
+                  socks_size_for_export=lambda size, kind, flag_046: (size, kind),
                   resolve_clothes_category_code=lambda value: 'code')
         processors.export_gtin_row = load_function('app/utilities/download.py', 'export_gtin_row', ns, 'OrdersProcessor')
         helpers = NS(get_gender_dec=lambda **kwargs: 'женские', get_gender=lambda **kwargs: 'женские',
