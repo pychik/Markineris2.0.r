@@ -56,6 +56,18 @@
                 </option>
               {% endfor %}
           </select>
+          {% if current_user.role == 'superuser' and request.endpoint == 'crm_d.managers' %}
+          <a href="{{ url_for('crm_d.export_manager_order_logs') }}"
+             class="crm-logs-download"
+             aria-label="Выкачать логи" title="Выкачать логи"
+             data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-title="Выкачать логи">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5" y="3" width="14" height="18" rx="2"/>
+                  <path d="M9 8h6M9 12h6M9 16h4"/>
+              </svg>
+          </a>
+          {% endif %}
         </div>
         </div>
     </fieldset>

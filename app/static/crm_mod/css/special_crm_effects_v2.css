@@ -413,3 +413,19 @@ border-style:solid;
   flex: 1 1 0;
   min-width: 0;
 }
+.crm-logs-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 28px;
+  color: #6c757d;
+  border-radius: 4px;
+  text-decoration: none;
+}
+.crm-logs-download:hover,
+.crm-logs-download:focus-visible {
+  color: #495057;
+  background-color: #e2e6ea;
+}

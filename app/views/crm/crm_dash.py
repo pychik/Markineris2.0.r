@@ -24,6 +24,7 @@ from .helpers import (helper_get_agent_orders, helper_get_manager_orders, helper
                       helper_get_processing_order_info, helper_update_processing_order_info, h_order_details, h_order_logs, )
 from .helpers_mo import h_all_new_multi_pool
 from .account_search import search_orders_by_account
+from .logs_export import h_export_manager_order_logs
 from .gtin_company import h_gtin_company
 from .order_chat import (
     h_order_chat_download_attachment,
@@ -33,6 +34,13 @@ from .order_chat import (
 )
 
 crm_d = Blueprint('crm_d', __name__)
+
+
+@crm_d.route('/managers/logs.txt', methods=["GET"])
+@login_required
+@user_activated
+def export_manager_order_logs():
+    return h_export_manager_order_logs()
 
 
 @crm_d.route('/orders/<int:o_id>/chat/messages', methods=["GET"])
