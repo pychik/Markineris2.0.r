@@ -510,4 +510,16 @@ border-style:solid;
   .header--order-board .crm-header-tool-group:first-child {
     flex-basis: 398px;
   }
+  .header--agent-board .header__wrapper {
+    grid-template-columns: 110px minmax(330px, 398px) minmax(0, 1fr) max-content;
+  }
+  .header--agent-board .header__logo,
+  .header--agent-board .crm-header-tools,
+  .header--agent-board .header__categories,
+  .header--agent-board .user-login__dropdown {
+    grid-row: 1;
+  }
+  .header--agent-board .user-login__dropdown {
+    grid-column: 4;
+  }
 }

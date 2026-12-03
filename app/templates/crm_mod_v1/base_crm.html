@@ -13,7 +13,7 @@
     <link href="{{url_for('static',filename='main_v2/css/service/g_fonts.css')}}" rel="stylesheet">
     <link rel="stylesheet" href="{{url_for('static', filename='crm_mod/libs/bootstrap/css/bootstrap.min.css')}}">
     <link rel="stylesheet" href="{{ url_for('static', filename='crm_mod/css/main.css', v='20261121-gtin-main-merge') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='crm_mod/css/special_crm_effects_v2.css', v='13') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='crm_mod/css/special_crm_effects_v2.css', v='14') }}">
 
     <script src="{{url_for('static',filename='main_v2/js/assets/jquery.min.js')}}"></script>
 
@@ -22,7 +22,7 @@
 </head>
 
 <body>
-    <header class="header container-fluid py-3{% if request.endpoint in ['crm_d.managers', 'crm_d.agents'] %} header--order-board{% endif %}">
+    <header class="header container-fluid py-3{% if request.endpoint in ['crm_d.managers', 'crm_d.agents'] %} header--order-board{% endif %}{% if request.endpoint == 'crm_d.agents' %} header--agent-board{% endif %}">
         <div class="header__wrapper d-flex justify-content-between align-items-start">
             <div class="header__left d-flex">
                 <div class="logo header__logo">
