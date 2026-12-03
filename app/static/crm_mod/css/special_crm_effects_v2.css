@@ -429,3 +429,85 @@ border-style:solid;
   color: #495057;
   background-color: #e2e6ea;
 }
+
+/* Keep the board header compact on laptop and medium desktop screens. */
+@media (min-width: 1200px) and (max-width: 1800px) {
+  .header--order-board .header__wrapper {
+    display: grid !important;
+    grid-template-columns: 110px minmax(330px, 398px) minmax(0, 1fr);
+    column-gap: 20px;
+    row-gap: 8px;
+    align-items: center !important;
+  }
+  .header--order-board .header__left,
+  .header--order-board .header__right {
+    display: contents !important;
+  }
+  .header--order-board .header__logo {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 110px;
+  }
+  .header--order-board .crm-header-tools {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
+  .header--order-board .crm-header-tool-group {
+    width: 100%;
+    flex: 0 1 auto;
+  }
+  .header--order-board .crm-header-tool-content {
+    padding-bottom: 8px;
+  }
+  .header--order-board .header__categories {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    min-width: 0;
+  }
+  .header--order-board .categories__item {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 70px;
+    padding-top: 6px;
+  }
+  .header--order-board .categories__item img {
+    width: 28px;
+    height: 28px;
+  }
+  .header--order-board .categories-item__text {
+    font-size: 12px;
+  }
+  .header--order-board .user-login__dropdown {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+  }
+  .header--order-board .user-info__btn {
+    padding: 5px 12px;
+  }
+  .header--order-board .user-info__btn > svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (min-width: 1500px) and (max-width: 1800px) {
+  .header--order-board .header__wrapper {
+    grid-template-columns: 110px minmax(600px, 744px) minmax(0, 1fr);
+  }
+  .header--order-board .crm-header-tools {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 16px;
+  }
+  .header--order-board .crm-header-tool-group {
+    flex: 1 1 330px;
+  }
+  .header--order-board .crm-header-tool-group:first-child {
+    flex-basis: 398px;
+  }
+}
