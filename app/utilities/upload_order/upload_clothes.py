@@ -19,7 +19,8 @@ from utilities.categories_data.subcategories_data import ClothesSubcategories
 from utilities.categories_data.swimming_accessories_data import SWIMMING_ACCESSORIES_TYPES
 from utilities.categories_data.underwear_data import UNDERWEAR_TYPES
 from utilities.check_tnved import TnvedChecker
-from utilities.saving_helpers import is_length_width_size_type, is_rost_size_type_disallowed_for_subcategory
+from utilities.exceptions import SizeTypeException
+from utilities.saving_helpers import is_length_width_size_type, is_rost_size_type_disallowed_for_subcategory, validate_gloves_size
 from utilities.upload_order.upload_common import empty_value, val_error_start, UploadCategory, handle_upload_exceptions, \
     check_article_value, normalize_article_placeholder, normalize_trademark_placeholder
 
@@ -130,6 +131,10 @@ class ValidateClothesMixin:
         # corrected_value = value.strip().replace(' ', '')
         # size_value.replace not making because of spaces in sizes
 
+        if subcategory == ClothesSubcategories.gloves.value and size_type in {
+            settings.Clothes.DEFAULT_SIZE_TYPE, settings.Clothes.PALM_CIRCUMFERENCE_SIZE_TYPE
+        }:
+            return
         if size_value in settings.Clothes.UNITE_SIZE_VALUES:
             order_list[row_num - settings.Clothes.UPLOAD_STANDART_ROW][pos] = settings.Clothes.INTERNATIONAL_SIZE_TYPE
             return
@@ -153,7 +158,7 @@ class ValidateClothesMixin:
               row_num: int,
               col: str,
               pos: int,
-              order_list: list) -> Optional[str]:
+              order_list: list, subcategory: str = None) -> Optional[str]:
         """
         Проверка значения размера с учётом типа размера.
 
@@ -165,6 +170,13 @@ class ValidateClothesMixin:
         :param order_list:
         :return: None, если всё ок, либо строка с ошибкой
         """
+
+        try:
+            if validate_gloves_size(value, size_type, subcategory):
+                order_list[row_num - settings.Clothes.UPLOAD_STANDART_ROW][pos] = value
+                return
+        except SizeTypeException as exc:
+            return f"{val_error_start(row_num=row_num, col=col)} {exc}"
 
         # Нормализация / запись значения в order_list (как и раньше)
         if is_length_width_size_type(size_type):
@@ -356,7 +368,7 @@ class UploadClothes(UploadCategory):
                                                   subcategory=subcategory)
                 # print(size_type_error)
                 size_error = self._size(value=size_value, size_type=size_type, row_num=row_num, col='J', pos=6,
-                                        order_list=order_list)
+                                        order_list=order_list, subcategory=subcategory)
                 # print(size_error)
                 content_error = self._content(order_list=order_list, value=data_group[7].strip(),
                                               row_num=row_num, col='K', pos=7)

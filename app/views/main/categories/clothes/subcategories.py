@@ -58,9 +58,16 @@ class ClothesSubcategoryProcessor:
                                          types=HATS_TYPES,
                                          subcategory_name=HATS_NAME)
             case ClothesSubcategories.gloves.value:
+                gloves_size_types = _without_rost_size_type(settings.Clothes.SIZE_ALL_DICT)
+                gloves_size_types = {
+                    settings.Clothes.DEFAULT_SIZE_TYPE: tuple(str(i) for i in range(13)),
+                    settings.Clothes.PALM_CIRCUMFERENCE_SIZE_TYPE: tuple(str(i) for i in range(8, 31)),
+                    **{kind: sizes for kind, sizes in gloves_size_types.items()
+                       if kind != settings.Clothes.DEFAULT_SIZE_TYPE},
+                }
                 scc = SubCategoriesCreds(clothes_all_tnved=GLOVES_TNVEDS,
                                          clothes_sizes=settings.Clothes.SIZES_ALL,
-                                         clothes_types_sizes_dict=_without_rost_size_type(settings.Clothes.SIZE_ALL_DICT),
+                                         clothes_types_sizes_dict=gloves_size_types,
                                          types=GLOVES_TYPES,
                                          subcategory_name=GLOVES_NAME)
             case ClothesSubcategories.shawls.value:

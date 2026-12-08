@@ -1176,6 +1176,7 @@ class Settings(BaseSettings):
         DEFAULT_SIZE_TYPE: str = "РОССИЯ"
         INTERNATIONAL_SIZE_TYPE: str = "МЕЖДУНАРОДНЫЙ"
         ROST_SIZE_TYPE: str = "РОСТ"
+        PALM_CIRCUMFERENCE_SIZE_TYPE: str = "ОБХВАТ ЛАДОНИ"
         LENGTH_WIDTH_SIZE_TYPE: str = "ДЛИНА-ШИРИНА"
         UNITE_SIZE_VALUE: str = "ONE SIZE"
         UNITE_SIZE_VALUES: tuple = ("ЕДИНЫЙ РАЗМЕР", "ONE SIZE", )

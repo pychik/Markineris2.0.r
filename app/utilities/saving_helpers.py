@@ -162,6 +162,21 @@ def is_length_width_size_type(size_type: str | None) -> bool:
     return str(size_type or '').strip() in {settings.Clothes.LENGTH_WIDTH_SIZE_TYPE, LEGACY_LENGTH_WIDTH_SIZE_TYPE}
 
 
+def validate_gloves_size(size: str, size_type: str, subcategory: str | None) -> bool:
+    """Validate numeric glove sizes; return whether this rule handled the size."""
+    palm_type = settings.Clothes.PALM_CIRCUMFERENCE_SIZE_TYPE
+    if size_type == palm_type and subcategory != 'gloves':
+        raise SizeTypeException("Тип размера 'ОБХВАТ ЛАДОНИ' доступен только для перчаток.")
+    if subcategory != 'gloves' or size_type not in {settings.Clothes.DEFAULT_SIZE_TYPE, palm_type}:
+        return False
+    minimum, maximum = (8, 30) if size_type == palm_type else (0, 12)
+    if not re.fullmatch(r'[0-9]+', size or '') or not minimum <= float(size.replace(',', '.')) <= maximum:
+        raise SizeTypeException(
+            f"Размер '{size}' для типа '{size_type}' должен быть целым числом от {minimum} до {maximum} без единиц измерения."
+        )
+    return True
+
+
 def normalize_length_width_size_type(size_type: str | None) -> str:
     normalized_type = str(size_type or '').strip()
     if is_length_width_size_type(normalized_type):
@@ -231,6 +246,8 @@ def get_clothes_size_type(size: str, provided_type: str, subcategory: str | None
 
     provided_type = provided_type.strip()
     validate_clothes_size_type_for_subcategory(provided_type, subcategory)
+    if validate_gloves_size(size, provided_type, subcategory):
+        return provided_type
     length_width_size_type = settings.Clothes.LENGTH_WIDTH_SIZE_TYPE
 
     if is_length_width_size_type(provided_type):

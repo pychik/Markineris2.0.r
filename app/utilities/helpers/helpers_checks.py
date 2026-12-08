@@ -2,6 +2,7 @@ from config import settings
 from utilities.clothes_tnved_content import clothes_tnved_content_error
 from utilities.exceptions import SizeTypeException
 from utilities.socks_children import validate_socks_sizes
+from utilities.saving_helpers import validate_gloves_size
 from models import Shoe, Linen, Parfum, Socks, Clothes, Cosmetics, Toys
 from tezaurus.runtime_catalogs import (
     get_all_countries,
@@ -161,6 +162,12 @@ def _check_clothes_compatibility(clothes) -> str | bool:
         sq_size = (getattr(sq, "size", "") or "").strip()
         sq_size_type = (getattr(sq, "size_type", "") or "").strip()
 
+        try:
+            if validate_gloves_size(sq_size, sq_size_type, cl_subcat):
+                continue
+        except SizeTypeException:
+            size_errors.append(sq_size)
+            continue
         if sq_size_type == settings.Clothes.DEFAULT_SIZE_TYPE and sq_size not in settings.Clothes.CLOTHES_ST_RUSSIA:
             size_errors.append(sq_size)
         if sq_size_type == settings.Clothes.INTERNATIONAL_SIZE_TYPE and 'ЕДИНЫЙ' in sq_size.upper():

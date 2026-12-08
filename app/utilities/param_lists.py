@@ -803,7 +803,7 @@ CLOTHES_DICT: dict = {'ФУТБОЛКА': {'Жен.': 'женская', 'Муж.
 
 CLOTHES_SIZE_TYPES: list = ['РОССИЯ', 'МЕЖДУНАРОДНЫЙ', 'РОСТ', ]
 CLOTHES_ST_DICT: dict = {'РОССИЯ': '<1764000029> РОССИЯ', 'МЕЖДУНАРОДНЫЙ': '<1764000037> МЕЖДУНАРОДНЫЙ',
-                         'РОСТ': '<1764000001> РОСТ', }
+                         'РОСТ': '<1764000001> РОСТ', 'ОБХВАТ ЛАДОНИ': '<-> ОБХВАТ ЛАДОНИ', }
 
 CLOTHES_ST_RUSSIA_SINGLE = tuple(str(i) for i in range(18, 93, 2))
 CLOTHES_ST_RUSSIA_RANGE = tuple(f"{i}-{i+2}" for i in range(18, 92, 2))
