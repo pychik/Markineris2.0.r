@@ -1,0 +1,32 @@
+<div class="modal fade" id="UploadNews_messageModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" role="dialog" aria-labelledby="UploadNews_messageModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" >Внимание, новость!</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close">
+        </button>
+      </div>
+      <div class="modal-body">
+          <span style="font-size: 18px; font-weight: bold">08.12.2026 изменён шаблон таблицы перчаток!</span><br><br>
+          Добавлен тип размера «Обхват ладони» (целые числа от 8 до 30 см).<br>
+          Российские размеры — целые числа от 0 до 12.<br>
+          поэтому <span style="color:red"><b>необходимо</b></span> скачать новый шаблон таблицы для корректной работы.<br>
+
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-accent"  data-bs-dismiss="modal">Ок</button>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+
+      window.onload = function () {
+
+
+        $("#UploadNews_messageModal").modal('show');
+    };
+</script>

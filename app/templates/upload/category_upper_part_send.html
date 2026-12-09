@@ -8,16 +8,6 @@
             /
             <span>Отправка Excel агенту</span>
         </div>
-        <div class="partner">
-            {% if current_user.partner != 'NO_PARTNER_CODE' %}
-                Код партнера:
-                <span class="partner-code fw-bold">
-                    {% if current_user.partners %}
-                        {{ current_user.partners[0].code }}
-                    {% endif %}
-                </span>
-            {% endif %}
-        </div>
     </div>
 
     <div class="front text-center">

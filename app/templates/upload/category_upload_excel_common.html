@@ -11,15 +11,6 @@
             /
             <span>{{category_name}}</span>
         </div>
-        <div class="partner">
-
-            {% if current_user.partner != 'NO_PARTNER_CODE'%}
-                Код партнера: <span class="partner-code fw-bold ">
-                {% if current_user.partners %}
-                    {{ current_user.partners[0].code }}
-                {% endif %}
-            {% endif %}</span>
-        </div>
     </div>
 
 

@@ -728,6 +728,23 @@ function addLengthWidthClothesSize(clothingType) {
     setClothes();
 }
 
+function clothesSizeKey(size, sizeType) {
+    return Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ')
+        ? `${sizeType}##${size}` : size;
+}
+
+function clothesSizeInputId(size, sizeType) {
+    return Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ')
+        ? `${clothesAccordionId(sizeType)}_${size}` : size;
+}
+
+function glovesNumericSizeRange(clothingType) {
+    if (!Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ')) return null;
+    if (clothingType === 'РОССИЯ') return [0, 12];
+    if (clothingType === 'ОБХВАТ ЛАДОНИ') return [8, 30];
+    return null;
+}
+
 function chooseSizeClothes(subcategory) {
     let divBlock = document.getElementById('sizesClothesDiv');
     let content = '';
@@ -758,8 +775,13 @@ function chooseSizeClothes(subcategory) {
                 ? createLengthWidthSizeBlock(clothingType)
                 : create_size_blocks(sizes, clothingType);
             let free_size_input = '';
-            if (!['ОСОБЫЕ_РАЗМЕРЫ', 'РОССИЯ', clothes_length_width_size_type].includes(clothingType)){
+            if (glovesNumericSizeRange(clothingType) || !['ОСОБЫЕ_РАЗМЕРЫ', 'РОССИЯ', clothes_length_width_size_type].includes(clothingType)){
                 free_size_input = perform_free_size_input(clothingType);
+                const numericRange = glovesNumericSizeRange(clothingType);
+                if (numericRange) {
+                    const unitHint = clothingType === 'ОБХВАТ ЛАДОНИ' ? ' см' : '';
+                    free_size_input = `<p>Целое число от ${numericRange[0]} до ${numericRange[1]}${unitHint}</p>` + free_size_input;
+                }
                 }
             const typeId = clothesAccordionId(clothingType);
 
@@ -805,7 +827,8 @@ function chooseSizeClothes(subcategory) {
     $('#sizesClothesModal').modal('show');
 }
 
-function setQuantitySize(size) {
+function setQuantitySize(size, clothingType) {
+    size = clothesSizeInputId(size, clothingType);
  let quantityInput = document.getElementById(`size_${size}`);
 
     if (quantityInput.disabled) {
@@ -829,22 +852,22 @@ function setQuantitySize(size) {
 }
 
 function updateSizesQuantityBlock() {
-    // Get the sizes_quantity block
     let sizesQuantityBlock = document.getElementById('sizes_quantity');
+
     // Создаем объект для хранения уже добавленных размеров
     let existingSizes = {};
     sizesQuantityBlock.querySelectorAll('.important-card__item').forEach(item => {
         let size = item.querySelector('#size_info').textContent.trim();
         let quantity = item.querySelector('#quantity_info').textContent.trim();
         let sizeType = item.querySelector('#size_type_info').textContent.trim();
-        existingSizes[size] = { quantity, sizeType, element: item };
+        existingSizes[clothesSizeKey(size, sizeType)] = { size, quantity, sizeType, element: item };
     });
 
     // Обрабатываем выбранные размеры из формы
     let selectedSizes = document.querySelectorAll('#sizesClothesModal input[id^="size_"]:not([readonly]):not([disabled])');
     let newSizes = {};
     selectedSizes.forEach(input => {
-        let size = input.getAttribute('id').replace('size_', '').trim();
+        let size = input.getAttribute('data-size') || input.getAttribute('id').replace('size_', '').trim();
         let quantity = input.value.trim();
         let sizeType = input.getAttribute('data-size-type') || "";
 
@@ -853,13 +876,13 @@ function updateSizesQuantityBlock() {
             sizeType = 'МЕЖДУНАРОДНЫЙ';
         }
 
-        newSizes[size] = { quantity, sizeType };
-
+        const key = clothesSizeKey(size, sizeType);
+        newSizes[key] = { quantity, sizeType };
 
         // Если размер уже есть, обновляем количество
-        if (existingSizes[size]) {
-            existingSizes[size].element.querySelector('#quantity_info').textContent = quantity;
-            existingSizes[size].element.querySelector('input[name="quantity"]').value = quantity;
+        if (existingSizes[key]) {
+            existingSizes[key].element.querySelector('#quantity_info').textContent = quantity;
+            existingSizes[key].element.querySelector('input[name="quantity"]').value = quantity;
         } else {
             // Создаем новый элемент
             let sizeQuantityHTML = `
@@ -886,17 +909,22 @@ function updateSizesQuantityBlock() {
         }
     });
 
-    Object.keys(existingSizes).forEach(size => {
-        if (!newSizes[size] && !Object.values(clothes_types_sizes_dict).some(sizes => sizes.includes(size))) {
+    Object.keys(existingSizes).forEach(key => {
+        const size = existingSizes[key].size;
+        const listedSize = Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ')
+            ? (clothes_types_sizes_dict[existingSizes[key].sizeType] || []).includes(size)
+                || (existingSizes[key].sizeType === 'МЕЖДУНАРОДНЫЙ' && special_clothes_sizes.includes(size))
+            : Object.values(clothes_types_sizes_dict).some(sizes => sizes.includes(size));
+        if (!newSizes[key] && !listedSize) {
             return;
         }
-        if (!newSizes[size]) {
-            existingSizes[size].element.remove();
+        if (!newSizes[key]) {
+            existingSizes[key].element.remove();
         }
     });
-
     setClothes();
 }
+
 
 function subcategory_size_add(clothingType) {
     let sizeInput = document.getElementById(`subcategorySizeInput${clothingType}`);
@@ -912,10 +940,17 @@ function subcategory_size_add(clothingType) {
     sizeInput.addEventListener('input', () => errorBlock.textContent = "");
     quantityInput.addEventListener('input', () => errorBlock.textContent = "");
 
+    const numericRange = glovesNumericSizeRange(clothingType);
+    if (numericRange && (!/^[0-9]+$/.test(size) ||
+        Number(size.replace(',', '.')) < numericRange[0] || Number(size.replace(',', '.')) > numericRange[1])) {
+        errorBlock.textContent = `Введите целое число от ${numericRange[0]} до ${numericRange[1]}.`;
+        return;
+    }
+
     // Проверка, есть ли размер в словаре
     let foundType = null;
     for (let type in clothes_types_sizes_dict) {
-        if (clothes_types_sizes_dict[type].includes(size)) {
+        if ((!Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ') || type === clothingType) && clothes_types_sizes_dict[type].includes(size)) {
             foundType = type;
             break;
         }
@@ -947,7 +982,8 @@ function subcategory_size_add(clothingType) {
 
     for (let block of existingSizeBlocks) {
         let sizeSpan = block.querySelector('#size_info');
-        if (sizeSpan && sizeSpan.textContent === size) {
+        if (sizeSpan && sizeSpan.textContent === size &&
+            (!Object.prototype.hasOwnProperty.call(clothes_types_sizes_dict, 'ОБХВАТ ЛАДОНИ') || block.querySelector('#size_type_info').textContent.trim() === clothingType)) {
             let quantitySpan = block.querySelector('#quantity_info');
             let newQuantity = quantity;
             quantitySpan.textContent = newQuantity; // Обновляем количество
@@ -988,6 +1024,9 @@ function subcategory_size_add(clothingType) {
     setClothes();
 }
 
+
+
+
 function clear_clothesSizes_modal() {
     document.getElementById('sizesClothesDiv').innerHTML = '';
 }
@@ -1025,9 +1064,9 @@ function create_size_blocks(sizes, clothingType) {
             sizesBlock += `
                 <div class="col-md-4 border-bottom border-0 border-warning text-center mt-1" >
                     <div class="row">
-                        <div class="col-5 my-2" onclick="setQuantitySize('${size}');"><span style="cursor: pointer">${size}</span></div>
+                        <div class="col-5 my-2" onclick="setQuantitySize('${size}', '${clothingType}');"><span style="cursor: pointer">${size}</span></div>
                         <div class=" col-7"><input type="number" class="form-control ms-1 input-light-grey"
-                         min="1" max="100000000" id="size_${size}" name="size_${size}" style="display: none;" placeholder="0"
+                         min="1" max="100000000" id="size_${clothesSizeInputId(size, clothingType)}" data-size="${size}" name="size_${size}" style="display: none;" placeholder="0"
                          data-size-type="${clothingType}" disabled onchange="check_clothes_quantity_input(this);updateSizesQuantityBlock()"></div>
                     </div>  
                 </div>`;
@@ -1035,9 +1074,9 @@ function create_size_blocks(sizes, clothingType) {
             sizesBlock += `
                 <div class="col-md-4 border-bottom border-0 border-warning text-center mt-1" >
                     <div class="row">
-                        <div class="col-5 my-2" onclick="setQuantitySize('${size}');"><span style="cursor: pointer">${size}</span></div>
+                        <div class="col-5 my-2" onclick="setQuantitySize('${size}', '${clothingType}');"><span style="cursor: pointer">${size}</span></div>
                         <div class=" col-7"><input type="number" class="form-control ms-1"
-                         min="1" max="100000000" id="size_${size}" name="size_${size}" value="${quantity}" placeholder="0"
+                         min="1" max="100000000" id="size_${clothesSizeInputId(size, clothingType)}" data-size="${size}" name="size_${size}" value="${quantity}" placeholder="0"
                          data-size-type="${clothingType}" onchange="check_clothes_quantity_input(this);updateSizesQuantityBlock()"></div>
                     </div>  
                 </div>`;
