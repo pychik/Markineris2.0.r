@@ -70,7 +70,8 @@ for (const [category, fn, total] of [['shoes', 'shoes_edit_size', 'setShoes'], [
 {
     const card = {innerHTML: '', querySelectorAll: () => []};
     const input = {value: '37.42', getAttribute: key => key === 'id' ? 'size_L' : 'МЕЖДУНАРОДНЫЙ'};
-    const context = setup({special_clothes_sizes: [], document: {getElementById: () => card, querySelectorAll: () => [input]}, setClothes() {}});
+    const context = setup({clothes_types_sizes_dict: {}, special_clothes_sizes: [], document: {getElementById: () => card, querySelectorAll: () => [input]}, setClothes() {}});
+    loadFunction(context, 'clothes', 'clothesSizeKey');
     loadFunction(context, 'clothes', 'updateSizesQuantityBlock');
     context.updateSizesQuantityBlock();
     assert.match(card.innerHTML, /name="quantity" value="37\.42"/);
@@ -79,6 +80,7 @@ for (const [category, fn, total] of [['shoes', 'shoes_edit_size', 'setShoes'], [
 for (const fn of ['subcategory_size_add', 'addLengthWidthClothesSize']) {
     const fields = {};
     const context = setup({clothes_types_sizes_dict: {}, document: {getElementById: id => fields[id] ||= {value: id.includes('Quantity') ? '37.42' : '50', textContent: '', addEventListener() {}}}});
+    if (fn === 'subcategory_size_add') loadFunction(context, 'clothes', 'glovesNumericSizeRange');
     if (fn === 'addLengthWidthClothesSize') loadFunction(context, 'clothes', 'clothesAccordionId');
     loadFunction(context, 'clothes', fn);
     context[fn]('TEST');

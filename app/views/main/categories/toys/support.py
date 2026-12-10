@@ -146,7 +146,7 @@ def helper_toys_index(
             id=o_id,
             stage=settings.OrderStage.CREATING,
         ).filter(~Order.to_delete).first()
-        orders, company_type, company_name, company_idn, edo_type, edo_id, mark_type, trademark, \
+        order, orders, company_type, company_name, company_idn, edo_type, edo_id, mark_type, trademark, \
             orders_pos_count, pos_count, total_price, price_exist, _ = orders_list_common(
                 category=category,
                 user=user,

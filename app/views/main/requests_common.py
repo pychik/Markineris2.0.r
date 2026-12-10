@@ -1,3 +1,5 @@
+from utilities.order_agregation import h_create_aggr_order, h_delete_aggr_order, h_get_all_aggr_orders, h_add_items_to_aggr
+
 from flask import Blueprint, send_from_directory
 from flask_login import login_required
 
@@ -93,3 +95,31 @@ def cubaa():
     """
 
     return h_cubaa()
+
+
+@requests_common.route('/orders/<int:order_id>/aggr/create', methods=['POST'])
+@login_required
+@user_activated
+def create_aggr_order(order_id: int):
+    return h_create_aggr_order(order_id=order_id)
+
+
+@requests_common.route('/orders/<int:order_id>/aggr/<int:aggr_id>/delete', methods=['POST'])
+@login_required
+@user_activated
+def delete_aggr_order(order_id: int, aggr_id: int):
+    return h_delete_aggr_order(order_id=order_id, aggr_id=aggr_id)
+
+
+@requests_common.route('/orders/<int:order_id>/aggregations', methods=['GET'])
+@login_required
+@user_activated
+def get_all_aggr_orders(order_id: int):
+    return h_get_all_aggr_orders(order_id=order_id)
+
+
+@requests_common.route('/orders/<int:order_id>/aggr/<int:aggr_id>/add', methods=['POST'])
+@login_required
+@user_activated
+def add_items_to_aggr(order_id: int, aggr_id: int):
+    return h_add_items_to_aggr(order_id=order_id, aggr_id=aggr_id)

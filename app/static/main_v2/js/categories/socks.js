@@ -328,6 +328,7 @@ async function async_socks_delete_pos(url, csrf, block) {
 
             $('#step-3_update').html(data);
             $('#step-3_update').append(data.htmlresponse);
+                if (typeof initAggrCheckboxes === 'function') initAggrCheckboxes();
 
             $('#orders_row_count').html(data.pos_count);
             $('#orders_pos_count').html(data.orders_pos_count);
@@ -382,6 +383,7 @@ function socks_load_upload_table(url) {
             if (data.status === 'success') {
                 $('#step-3_update').html(data);
                 $("#step-3_update").append(data.htmlresponse);
+                if (typeof initAggrCheckboxes === 'function') initAggrCheckboxes();
                 $('#orders_row_count').html(data.pos_count);
                 $('#orders_pos_count').html(data.orders_pos_count);
                 $('#modal_orders_pos_count').html(`<span>${data.orders_pos_count}</span>шт.`);
@@ -430,16 +432,31 @@ function socks_load_upload_table(url) {
 
 
 async function socks_update_table(page) {
-    // console.log('Обновляю')
-    $.ajax({
-        url: page,
-        method: "GET",
-        success: function (data) {
-            $('#step-3_update').html(data);
-            $("#step-3_update").append(data.htmlresponse);
-        }
-    });
+    try {
+        const res = await fetch(page);
+        const data = await res.json();
 
+        if (data.status === 'success') {
+            document.getElementById('step-3_update').innerHTML = data.htmlresponse;
+
+            // Повторная инициализация чекбоксов (если используется)
+            if (typeof initAggrCheckboxes === 'function') {
+                initAggrCheckboxes();
+            }
+
+            // Обновим кнопку создания набора
+            const btn = document.getElementById('create_aggr_btn');
+            if (btn) {
+                const currentAggrNumber = btn.dataset.aggrNum || '—';
+                btn.textContent = `Создать набор ${currentAggrNumber}`;
+                restoreAggrCountFromStorage();
+            }
+        } else {
+            alert(data.message || 'Ошибка обновления блока заказа');
+        }
+    } catch (e) {
+        alert('Ошибка связи с сервером');
+    }
 }
 
 
@@ -1083,18 +1100,30 @@ function check_add_same_size(size, quantity){
 }
 
 function check_tnved(submit){
+  if (submit !== 'submit') return true;
 
-    if (submit === 'submit'){
-        if (document.getElementById('tnved_code').value.length < 10){
-            show_form_errors(['Заполните тнвэд',]);
-            $('#form_errorModal').modal('show');
-            return false
-        }
-        else{
+  const code = (document.getElementById('tnved_code').value || '').trim();
 
-            return true
-        }
+  if (!isTenDigits(code)){
+    show_form_errors(['Заполните ТНВЭД: 10 цифр']);
+    $('#form_errorModal').modal('show');
+    return false;
+  }
+
+  if (!isAllowedTnved(code)){
+    // сообщение в общий модал ошибок
+    show_form_errors(['Код ТНВЭД не разрешён для текущего режима заказа. Проверьте ваш тнвэд во втором окне или обратитесь к модератору']);
+    $('#form_errorModal').modal('show');
+
+    // и показываем модалку со списком разрешённых (таблица)
+    if (typeof showNotAllowedModal === 'function') {
+      showNotAllowedModal(code);
+
     }
+    return false;
+  }
+
+  return true; // всё ок — отправляем форму
 }
 
 function get_tnveds(url, csrf){
@@ -1178,4 +1207,26 @@ function clear_manual_tnved(){
 
 function clear_clothes_tnved_m(){
     document.getElementById('manual_tnved_message').innerHTML='';
+}
+
+function renderAllowedTable(){
+  const body = document.getElementById('tnvedAllowedBody');
+  if (!body) return;
+  const rows = (window.HAS_AGGR_LIST || []).map(code => {
+    const desc = (window.HAS_AGGR_DICT && window.HAS_AGGR_DICT[code]) ? window.HAS_AGGR_DICT[code] : '';
+    return `<tr><td><code>${code}</code></td><td>${desc}</td></tr>`;
+  }).join('');
+  body.innerHTML = rows || '<tr><td colspan="2" class="text-muted">Список пуст</td></tr>';
+}
+
+function showNotAllowedModal(){
+  renderAllowedTable();
+  const el = document.getElementById('tnvedDeniedModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(el);
+  modal.show();
+}
+
+function isTenDigits(code) { return /^\d{10}$/.test(code); }
+function isAllowedTnved(code) {
+    return isTenDigits(code) && (!window.HAS_AGGR || (window.HAS_AGGR_LIST || []).some(prefix => code.startsWith(prefix)));
 }

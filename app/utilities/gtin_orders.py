@@ -207,6 +207,22 @@ def split_order(order, relation_name):
     if not groups:
         raise ValueError("В заказе нет позиций.")
 
+    # One aggregate set cannot be shipped by different companies.
+    # Whole sets are moved below with their original size associations intact.
+    aggregates = list(order.aggr_orders) if order.has_aggr else []
+    aggregate_groups = {}
+    for aggregate in aggregates:
+        links = aggregate.aggr_clothes_sizes if relation_name == "clothes" else aggregate.aggr_socks_sizes
+        keys = set()
+        for link in links:
+            size = link.cqs if relation_name == "clothes" else link.sqs
+            position = size.clothes if relation_name == "clothes" else size.socks
+            keys.add(position.gtin_company_key or "")
+        if len(keys) != 1:
+            raise ValueError(f"Набор «{aggregate.name}» должен содержать позиции одной проводящей компании "
+                             "с GTIN либо только обычные позиции. Разделите набор перед оформлением.")
+        aggregate_groups[aggregate.id] = next(iter(keys))
+
     result = []
     for index, (key, positions) in enumerate(groups.items()):
         if index == 0:
@@ -215,7 +231,7 @@ def split_order(order, relation_name):
             target = Order(**{field: getattr(order, field) for field in (
                 "user_id", "category", "company_idn", "company_type", "company_name",
                 "edo_type", "edo_id", "mark_type", "rd_replacement_consent",
-                "created_at",
+                "has_aggr", "created_at",
             )})
             db.session.add(target)
             for position in positions:
@@ -227,6 +243,9 @@ def split_order(order, relation_name):
         )
         target.processing_info = ""
         target.upd_number = None
+        for aggregate in aggregates:
+            if aggregate_groups[aggregate.id] == key and aggregate.order is not target:
+                aggregate.order = target
         result.append(target)
     db.session.flush()
     return result

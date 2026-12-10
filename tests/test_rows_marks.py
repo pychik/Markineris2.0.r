@@ -34,13 +34,15 @@ class RowsMarksTests(unittest.TestCase):
         self.conn = engine.connect()
         self.addCleanup(self.conn.close)
         self.conn.execute(text("ATTACH DATABASE ':memory:' AS public"))
-        self.conn.execute(text("CREATE TABLE public.orders (id INTEGER, category TEXT)"))
+        self.conn.execute(text("CREATE TABLE public.orders (id INTEGER, category TEXT, has_aggr BOOLEAN DEFAULT FALSE)"))
         for table in ("shoes", "clothes", "socks", "linen", "parfum", "cosmetics", "toys"):
             self.conn.execute(text(f"CREATE TABLE public.{table} (id INTEGER, order_id INTEGER, "
                                    "box_quantity INTEGER, quantity INTEGER, type TEXT, kpb_quantity INTEGER)"))
         for table, fk in (("shoes_quantity_sizes", "shoe_id"), ("cl_quantity_sizes", "cl_id"),
                           ("socks_quantity_sizes", "socks_id"), ("linen_quantity_sizes", "lin_id")):
-            self.conn.execute(text(f"CREATE TABLE public.{table} ({fk} INTEGER, quantity INTEGER)"))
+            self.conn.execute(text(f"CREATE TABLE public.{table} (id INTEGER PRIMARY KEY, {fk} INTEGER, quantity INTEGER)"))
+        for table, fk in (("aggr_clothes_sizes", "cqs_id"), ("aggr_socks_sizes", "sqs_id")):
+            self.conn.execute(text(f"CREATE TABLE public.{table} ({fk} INTEGER, total_quantity INTEGER)"))
         self.count = load_function("app/utilities/saving_uts.py", "get_rows_marks",
                                    dict(settings=self.settings, db=NS(session=self.conn), text=text))
         self.limits = NS(ap_rows=0, ap_marks=0)
@@ -49,7 +51,7 @@ class RowsMarksTests(unittest.TestCase):
                                         helper_get_limits=lambda: self.limits))
 
     def order(self, category, order_id=1):
-        self.conn.execute(text("INSERT INTO public.orders VALUES (:id, :category)"),
+        self.conn.execute(text("INSERT INTO public.orders (id, category) VALUES (:id, :category)"),
                           dict(id=order_id, category=getattr(self.settings, category).CATEGORY))
 
     def test_all_categories_count_positions_and_marks_and_scope_order(self):
@@ -72,6 +74,18 @@ class RowsMarksTests(unittest.TestCase):
                 expected = (2, 21) if category in sized else (1, 7)
                 self.assertEqual(self.count(order_id, getattr(self.settings, category).CATEGORY), expected)
                 self.assertEqual(self.count(999, getattr(self.settings, category).CATEGORY), (0, 0))
+
+    def test_aggregate_marks_match_primary_saved_set_totals(self):
+        for order_id, category, table, sizes, fk, links, link_fk in (
+            (1, 'Clothes', 'clothes', 'cl_quantity_sizes', 'cl_id', 'aggr_clothes_sizes', 'cqs_id'),
+            (2, 'Socks', 'socks', 'socks_quantity_sizes', 'socks_id', 'aggr_socks_sizes', 'sqs_id'),
+        ):
+            self.order(category, order_id)
+            self.conn.execute(text("UPDATE public.orders SET has_aggr=TRUE WHERE id=:id"), {'id': order_id})
+            self.conn.execute(text(f"INSERT INTO public.{table} (id, order_id, box_quantity) VALUES (1, :id, 3)"), {'id': order_id})
+            self.conn.execute(text(f"INSERT INTO public.{sizes} (id, {fk}, quantity) VALUES (1, 1, 2), (2, 1, 7)"))
+            self.conn.execute(text(f"INSERT INTO public.{links} ({link_fk}, total_quantity) VALUES (1, 8)"))
+            self.assertEqual(self.count(order_id, getattr(self.settings, category).CATEGORY), (2, 8))
 
     def test_toys_regression_and_auto_pool_boundaries(self):
         for order_id, quantity in ((1, 150), (2, 120)):

@@ -49,6 +49,13 @@ class ChildrenClothesTests(unittest.TestCase):
         self.assertIn('007/2011', rows[1][13])
         self.assertEqual(inner, rows)
         self.assertEqual(outer, [])
+        for item in items:
+            item.box_quantity = 3
+            item.sizes_quantities[0].aggr_order_size = NS(aggr_order=NS(quantity=4))
+        aggregate_rows, _, _ = export(items, has_aggr=True)
+        self.assertEqual([row[18] for row in aggregate_rows], [24, 24])
+        for item in items:
+            item.box_quantity = 1
         rows_046, _, _ = export(items, flag_046=True)
         self.assertEqual([len(row) for row in rows_046], [31, 31])
         self.assertEqual(rows_046[0], rows_046[1])

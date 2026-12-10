@@ -40,6 +40,7 @@ Base = declarative_base()
 class Order(Base):
     __tablename__ = 'orders'
     id = Column(Integer, primary_key=True)
+    has_aggr = Column(Boolean, default=False)
     stage = Column(Integer, default=0)
     processed = Column(Boolean, default=False)
     to_delete = Column(Boolean, default=False)
@@ -61,6 +62,7 @@ class Order(Base):
     processing_info = Column(String)
     upd_number = Column(String)
     clothes = relationship('Position', back_populates='order', cascade='all,delete')
+    aggr_orders = relationship('Aggregate', back_populates='order', cascade='all,delete-orphan')
 
 
 class Position(Base):
@@ -85,6 +87,30 @@ class Size(Base):
     quantity = Column(Integer)
     gtin = Column(String)
     gtin_company_key = Column(String)
+
+
+class Aggregate(Base):
+    __tablename__ = 'aggregates'
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey('orders.id'))
+    order = relationship(Order, back_populates='aggr_orders')
+    name = Column(String, default='Набор')
+    aggr_clothes_sizes = relationship('Link', back_populates='aggr_order', cascade='all,delete-orphan')
+
+
+class Link(Base):
+    __tablename__ = 'links'
+    id = Column(Integer, primary_key=True)
+    aggr_order_id = Column(Integer, ForeignKey('aggregates.id'))
+    aggr_order = relationship(Aggregate, back_populates='aggr_clothes_sizes')
+    position_id = Column(Integer, ForeignKey('positions.id'))
+    position = relationship(Position)
+    size_id = Column(Integer, ForeignKey('sizes.id'))
+    linked_size = relationship(Size)
+
+    @property
+    def cqs(self):
+        return self.linked_size or NS(clothes=self.position)
 
 
 class GtinOrderTests(unittest.TestCase):
@@ -366,6 +392,7 @@ class GtinOrderTests(unittest.TestCase):
             order = self.draft(keys)
             self.assertEqual(namespace['split_order'](order, 'clothes'), [order])
 
+
     def test_failure_rolls_back_split_and_keeps_draft(self):
         order = self.draft(['g:GRENADA', None, 'g:AVRORA'])
         namespace['split_order'](order, 'clothes')
@@ -374,6 +401,57 @@ class GtinOrderTests(unittest.TestCase):
         self.assertEqual(len(order.clothes), 3)
         self.assertFalse(order.is_gtin_order)
 
+
+
+    def test_whole_aggregate_moves_with_its_positions(self):
+        order = self.draft([None, 'g:GRENADA', 'g:GRENADA'])
+        order.has_aggr = True
+        aggregate = Aggregate(order=order, aggr_clothes_sizes=[Link(position=item) for item in order.clothes[1:]])
+        self.session.add(aggregate)
+        self.session.commit()
+        result = namespace['split_order'](order, 'clothes')
+        self.session.commit()
+        self.assertEqual(aggregate.order_id, result[1].id)
+        self.assertEqual(len(aggregate.aggr_clothes_sizes), 2)
+        self.assertEqual(result[0].aggr_orders, [])
+
+
+    def test_mixed_company_aggregate_is_rejected_without_moving_positions(self):
+        order = self.draft([None, 'g:GRENADA'])
+        order.has_aggr = True
+        self.session.add(Aggregate(order=order, aggr_clothes_sizes=[Link(position=item) for item in order.clothes]))
+        self.session.commit()
+        with self.assertRaises(ValueError):
+            namespace['split_order'](order, 'clothes')
+        self.assertEqual(self.session.query(Order).count(), 1)
+        self.assertEqual(len(order.clothes), 2)
+
+
+    def test_size_aggregate_links_follow_size_when_position_is_split(self):
+        order = self.size_draft()
+        order.has_aggr = True
+        aggregate = Aggregate(order=order, aggr_clothes_sizes=[
+            Link(linked_size=order.clothes[0].sizes_quantities[1])])
+        self.session.add(aggregate)
+        self.session.commit()
+        result = namespace['split_order'](order, 'clothes')
+        self.session.commit()
+        self.assertIs(aggregate.order, result[1])
+        self.assertIs(aggregate.aggr_clothes_sizes[0].cqs.clothes.order, result[1])
+
+
+    def test_mixed_company_size_aggregate_is_rejected_and_can_be_rolled_back(self):
+        order = self.size_draft()
+        order.has_aggr = True
+        aggregate = Aggregate(order=order, aggr_clothes_sizes=[
+            Link(linked_size=sq) for sq in order.clothes[0].sizes_quantities[:2]])
+        self.session.add(aggregate)
+        self.session.commit()
+        with self.assertRaisesRegex(ValueError, 'одной проводящей компании'):
+            namespace['split_order'](order, 'clothes')
+        self.session.rollback()
+        self.assertEqual(len(order.clothes), 1)
+        self.assertEqual(len(order.clothes[0].sizes_quantities), 4)
 
 
     def test_submission_saves_every_order_or_rolls_back_every_order(self):
@@ -401,7 +479,7 @@ class GtinOrderTests(unittest.TestCase):
                     row.order_idn = kwargs['order_idn']
                     row.stage = 1
                     return 1
-                context = dict(__name__="utilities.support", __package__="utilities", Order=Order, User=object, Response=object, settings=settings, select=select,
+                context = dict(__name__="utilities.support", __package__="utilities", Order=Order, AggrOrder=Aggregate, User=object, Response=object, settings=settings, select=select,
                                db=NS(session=self.session), current_user=user,
                                request=NS(form={}), get_subcategory=lambda **kwargs: 'common',
                                flash=lambda *args, **kwargs: messages.append(kwargs), redirect=lambda value: value,

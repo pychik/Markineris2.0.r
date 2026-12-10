@@ -41,6 +41,7 @@ context.$ = selector => {
     };
 };
 vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('function isTenDigits(')), context);
 for (const [start, end] of [
     ['function clothes_perform_pos_add(', 'function show_clothes_pos('],
     ['function clothes_clear_pos()', 'function clothes_content_add()'],
@@ -57,6 +58,13 @@ for (const value of ['', '123', 'abcdefghij', '6201900000']) {
     assert.equal(tnved.classList.contains('is-valid'), valid);
     assert.equal(tnved.classList.contains('is-invalid'), !valid);
 }
+context.window.HAS_AGGR = true;
+context.window.HAS_AGGR_LIST = ['6201'];
+tnved.value = '6101900000';
+assert.equal(context.check_tnved('submit'), false);
+tnved.value = '6201900000';
+assert.equal(context.check_tnved('submit'), true);
+context.window.HAS_AGGR = false;
 context.window.ClothesTnvedContent = {check: () => false};
 assert.equal(context.check_tnved('submit'), false);
 assert.equal(tnved.classList.contains('is-valid'), false);

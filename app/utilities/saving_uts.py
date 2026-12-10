@@ -11,7 +11,7 @@ from config import settings
 from utilities.socks_children import normalize_socks_size, validate_socks_sizes
 from logger import logger
 from models import User, Order, Shoe, ShoeQuantitySize, Socks, SocksQuantitySize, Linen, LinenQuantitySize, LinenSetItem, Parfum, \
-    Clothes, ClothesQuantitySize, Cosmetics, Toys, db
+    Clothes, ClothesQuantitySize, Cosmetics, Toys, db, AggrOrder, AggrClothesSize, AggrSocksSize
 
 from utilities.categories_data.subcategories_data import ClothesSubcategories
 from utilities.categories_data.accessories_data import normalize_clothes_type_for_subcategory
@@ -413,15 +413,15 @@ def common_save_copy_order(u_id: int, user: User, category: str, order: Order) -
         new_order = Order(company_type=order.company_type, company_name=order.company_name,
                           edo_type=order.edo_type, edo_id=order.edo_id,
                           company_idn=order.company_idn, mark_type=normalized_mark_type,
-                          category=order.category, processed=False)
+                          category=order.category, processed=False, has_aggr=order.has_aggr)
 
         match category:
             case settings.Shoes.CATEGORY:
                 new_order = save_copy_order_shoes(order_category_list=copyable_positions, new_order=new_order)
             case settings.Clothes.CATEGORY:
-                new_order = save_copy_order_clothes(order_category_list=copyable_positions, new_order=new_order)
+                new_order = save_copy_order_clothes(order_category_list=copyable_positions, new_order=new_order, old_aggrs=order.aggr_orders)
             case settings.Socks.CATEGORY:
-                new_order = save_copy_order_socks(order_category_list=copyable_positions, new_order=new_order)
+                new_order = save_copy_order_socks(order_category_list=copyable_positions, new_order=new_order, old_aggrs=order.aggr_orders)
             case settings.Linen.CATEGORY:
                 new_order = save_copy_order_linen(order_category_list=copyable_positions, new_order=new_order)
             case settings.Parfum.CATEGORY:
@@ -486,10 +486,12 @@ def save_copy_order_shoes(order_category_list: list[Shoe], new_order: Order) -> 
     return new_order
 
 
-def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order) -> Order:
-    old_sq_map = {}
+def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order,
+                                old_aggrs: list[AggrOrder] = None) -> Order:
+    old_sq_map = {}  # {old_id: new_sq_instance}
     incompatible_items = []
     kept_clothes_count = 0
+
     for clothes in order_category_list:
         # Проверяем на совместимость типов полов тнвэдов
         result = _check_clothes_compatibility(clothes)
@@ -499,14 +501,13 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
 
         new_sizes = []
         for sq in clothes.sizes_quantities:
+            normalized_size_type = normalize_length_width_size_type(sq.size_type)
             try:
-                normalized_size_type = normalize_length_width_size_type(sq.size_type)
                 validate_clothes_size_type_for_subcategory(normalized_size_type, clothes.subcategory)
             except SizeTypeException as exc:
-                incompatible_items.append(
-                    f"позиция '{clothes.article or ''}' размер '{sq.size}' не скопирована: {exc}"
-                )
-                continue
+                incompatible_items.append(f"[{clothes.article}: {exc}]")
+                new_sizes = []
+                break
             new_sq = ClothesQuantitySize(
                 size=normalize_length_width_size_value(sq.size, sq.size_type),
                 gtin=getattr(sq, "gtin", None), gtin_company_key=getattr(sq, "gtin_company_key", None),
@@ -526,7 +527,7 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
             is_children=clothes.is_children,
             gender=clothes.gender, country=clothes.country, tnved_code=clothes.tnved_code,
             article_price=clothes.article_price, tax=clothes.tax,
-            rd_type=clothes.rd_type, rd_name=clothes.rd_name.replace('№', ''),
+            rd_type=clothes.rd_type, rd_name=rd_name_clean(clothes.rd_name),
             rd_date=clothes.rd_date, subcategory=clothes.subcategory,
             fast_order_company_id=clothes.fast_order_company_id,
             gtin=getattr(clothes, "gtin", None), gtin_company_key=getattr(clothes, "gtin_company_key", None),
@@ -534,22 +535,51 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
         )
         append_or_merge_position(new_order.clothes, new_clothes, settings.Clothes.CATEGORY,
                                  old_sq_map=old_sq_map,
-                                 source_size_pairs=[(sq.id, new_sq) for sq, new_sq in
-                                                    zip(clothes.sizes_quantities, new_sizes)])
+                                 source_size_pairs=[(sq.id, new_sq) for sq, new_sq in zip(clothes.sizes_quantities, new_sizes)])
         kept_clothes_count += 1
     if kept_clothes_count == 0:
         raise Exception("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
-                        + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else ""))
+                    + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else ""))
+
+    if old_aggrs:
+        for aggr in old_aggrs:
+            new_aggr = AggrOrder(name=aggr.name, note=aggr.note, category=aggr.category, quantity=aggr.quantity)
+
+            total = 0
+            kept = 0
+            for aggr_size in aggr.aggr_clothes_sizes:
+                total += 1
+                new_sq = old_sq_map.get(aggr_size.cqs_id)
+                if new_sq:
+                    kept += 1
+                    new_aggr.aggr_clothes_sizes.append(
+                        AggrClothesSize(cqs=new_sq, total_quantity=aggr_size.total_quantity)
+                    )
+
+            if kept == 0:
+                # вообще не создаём пустой набор
+                # (или можно создать, но добавить предупреждение)
+                incompatible_items.append(f"[Набор '{aggr.name}': все позиции удалены]")
+                continue
+
+            if kept < total:
+                incompatible_items.append(
+                    f"[Набор '{aggr.name}': удалено {total - kept} из {total} позиций]"
+                )
+
+            new_order.aggr_orders.append(new_aggr)
+
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции согласно новым правилам ЧЗ."
                       " Обратите внимание:" + ", ".join(incompatible_items), category="warning")
     return new_order
 
 
-def save_copy_order_socks(order_category_list: list[Socks], new_order: Order) -> Order:
+def save_copy_order_socks(order_category_list: list[Socks], new_order: Order, old_aggrs: list[AggrOrder] = None) -> Order:
+    old_sq_map = {}  # {old_id: new_sq_instance}
     incompatible_items = []
     kept_socks_count = 0
-    old_sq_map = {}
+
     for sock in order_category_list:
         result = _check_socks_compatibility(sock)
         if result:
@@ -581,14 +611,49 @@ def save_copy_order_socks(order_category_list: list[Socks], new_order: Order) ->
         )
         append_or_merge_position(new_order.socks, new_socks, settings.Socks.CATEGORY,
                                  old_sq_map=old_sq_map,
-                                 source_size_pairs=[(sq.id, new_sq) for sq, new_sq in
-                                                    zip(sock.sizes_quantities, new_sizes)])
+                                 source_size_pairs=[(sq.id, new_sq) for sq, new_sq in zip(sock.sizes_quantities, new_sizes)])
         kept_socks_count += 1
 
     if kept_socks_count == 0:
-        raise Exception("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
+        raise Exception(
+            "Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
+            + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else "")
+        )
+
+    # Копируем агрегаты (наборы) — с учётом удалённых позиций
+    if old_aggrs:
+        for aggr in old_aggrs:
+            new_aggr = AggrOrder(name=aggr.name, note=aggr.note, category=aggr.category, quantity=aggr.quantity)
+
+            total = 0
+            kept = 0
+            for aggr_size in aggr.aggr_socks_sizes:
+                total += 1
+                new_sq = old_sq_map.get(aggr_size.sqs_id)
+                if new_sq:
+                    kept += 1
+                    new_aggr.aggr_socks_sizes.append(
+                        AggrSocksSize(sqs=new_sq, total_quantity=aggr_size.total_quantity)
+                    )
+
+            if kept == 0:
+                incompatible_items.append(f"[Набор '{aggr.name}': все позиции удалены]")
+                continue
+
+            if kept < total:
+                incompatible_items.append(
+                    f"[Набор '{aggr.name}': удалено {total - kept} из {total} позиций]"
+                )
+
+            new_order.aggr_orders.append(new_aggr)
+
     if incompatible_items:
-        flash(message="Из скопированного заказа были удалены позиции: " + ", ".join(incompatible_items), category="warning")
+        flash(
+            message="Из скопированного заказа были удалены позиции согласно новым правилам ЧЗ."
+                    " Обратите внимание:" + ", ".join(incompatible_items),
+            category="warning"
+        )
+
     return new_order
 
 
@@ -826,27 +891,21 @@ def get_rows_marks(o_id: int, category: str) -> tuple[int, int]:
                        GROUP BY public.orders.id
                        """).bindparams(category=settings.Shoes.CATEGORY, o_id=o_id))
             row_count, mark_count = _fetch_counts(res)
-        case settings.Clothes.CATEGORY:
-            res = db.session.execute(text("""
-                SELECT COUNT(cl_quantity_sizes.quantity),
-                 SUM(public.clothes.box_quantity*public.cl_quantity_sizes.quantity)
-                   FROM public.orders 
-                       JOIN public.clothes ON public.orders.id = public.clothes.order_id
-                       JOIN  public.cl_quantity_sizes ON public.clothes.id=public.cl_quantity_sizes.cl_id
-                   WHERE public.orders.category=:category AND public.orders.id=:o_id
-                   GROUP BY public.orders.id
-                   """).bindparams(category=settings.Clothes.CATEGORY, o_id=o_id))
-            row_count, mark_count = _fetch_counts(res)
-        case settings.Socks.CATEGORY:
+        case settings.Clothes.CATEGORY | settings.Socks.CATEGORY:
+            if category == settings.Clothes.CATEGORY:
+                table, sizes, parent_fk, links, size_fk = 'clothes', 'cl_quantity_sizes', 'cl_id', 'aggr_clothes_sizes', 'cqs_id'
+            else:
+                table, sizes, parent_fk, links, size_fk = 'socks', 'socks_quantity_sizes', 'socks_id', 'aggr_socks_sizes', 'sqs_id'
             res = db.session.execute(text(f"""
-                        SELECT COUNT(public.socks_quantity_sizes.quantity),
-                         SUM(public.socks.box_quantity*public.socks_quantity_sizes.quantity)
-                           FROM public.orders 
-                               JOIN public.socks ON public.orders.id = public.socks.order_id
-                               JOIN  public.socks_quantity_sizes ON public.socks.id=public.socks_quantity_sizes.socks_id
-                           WHERE public.orders.category='{settings.Socks.CATEGORY}' AND public.orders.id={o_id}
-                           GROUP BY public.orders.id
-                           """))
+                SELECT COUNT(qs.quantity), SUM(
+                    CASE WHEN o.has_aggr THEN COALESCE(a.total_quantity, 0) ELSE p.box_quantity * qs.quantity END)
+                FROM public.orders o
+                JOIN public.{table} p ON p.order_id = o.id
+                JOIN public.{sizes} qs ON qs.{parent_fk} = p.id
+                LEFT JOIN public.{links} a ON a.{size_fk} = qs.id
+                WHERE o.category = :category AND o.id = :o_id
+                GROUP BY o.id
+            """).bindparams(category=category, o_id=o_id))
             row_count, mark_count = _fetch_counts(res)
         case settings.Linen.CATEGORY:
             res = db.session.execute(text("""

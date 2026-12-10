@@ -284,6 +284,7 @@ async function async_clothes_delete_pos(url, csrf, block) {
 
             $('#step-3_update').html(data);
             $('#step-3_update').append(data.htmlresponse);
+                if (typeof initAggrCheckboxes === 'function') initAggrCheckboxes();
 
             $('#orders_row_count').html(data.pos_count);
             $('#orders_pos_count').html(data.orders_pos_count);
@@ -338,6 +339,7 @@ function clothes_load_upload_table(url) {
             if (data.status === 'success') {
                 $('#step-3_update').html(data);
                 $("#step-3_update").append(data.htmlresponse);
+                if (typeof initAggrCheckboxes === 'function') initAggrCheckboxes();
                 $('#orders_row_count').html(data.pos_count);
                 $('#orders_pos_count').html(data.orders_pos_count);
                 $('#modal_orders_pos_count').html(`<span>${data.orders_pos_count}</span>шт.`);
@@ -386,16 +388,31 @@ function clothes_load_upload_table(url) {
 
 
 async function clothes_update_table(page) {
-    // console.log('Обновляю')
-    $.ajax({
-        url: page,
-        method: "GET",
-        success: function (data) {
-            $('#step-3_update').html(data);
-            $("#step-3_update").append(data.htmlresponse);
-        }
-    });
+    try {
+        const res = await fetch(page);
+        const data = await res.json();
 
+        if (data.status === 'success') {
+            document.getElementById('step-3_update').innerHTML = data.htmlresponse;
+
+            // Повторная инициализация чекбоксов (если используется)
+            if (typeof initAggrCheckboxes === 'function') {
+                initAggrCheckboxes();
+            }
+
+            // Обновим кнопку создания набора
+            const btn = document.getElementById('create_aggr_btn');
+            if (btn) {
+                const currentAggrNumber = btn.dataset.aggrNum || '—';
+                btn.textContent = `Создать набор ${currentAggrNumber}`;
+                restoreAggrCountFromStorage();
+            }
+        } else {
+            alert(data.message || 'Ошибка обновления блока заказа');
+        }
+    } catch (e) {
+        alert('Ошибка связи с сервером');
+    }
 }
 
 
@@ -1096,15 +1113,32 @@ function check_tnved(submit){
   const field = document.getElementById('tnved_code');
   const code = (field.value || '').trim();
   const contentValid = window.ClothesTnvedContent?.check(code) !== false;
-  const valid = /^\d{10}$/.test(code) && contentValid;
+  const valid = isTenDigits(code) && isAllowedTnved(code) && contentValid;
   field.classList.toggle('is-valid', valid);
   field.classList.toggle('is-invalid', !valid);
   if (!contentValid) return false;
-  if (submit === 'submit' && !valid) {
+  if (submit !== 'submit') return valid;
+
+  if (!isTenDigits(code)){
     show_form_errors(['Заполните ТНВЭД: 10 цифр']);
     $('#form_errorModal').modal('show');
+    return false;
   }
-  return valid;
+
+  if (!isAllowedTnved(code)){
+    // сообщение в общий модал ошибок
+    show_form_errors(['Код ТНВЭД не разрешён для текущего режима заказа. Проверьте ваш тнвэд во втором окне или обратитесь к модератору']);
+    $('#form_errorModal').modal('show');
+
+    // и показываем модалку со списком разрешённых (таблица)
+    if (typeof showNotAllowedModal === 'function') {
+      showNotAllowedModal(code);
+
+    }
+    return false;
+  }
+
+  return true; // всё ок — отправляем форму
 }
 
 
@@ -1484,3 +1518,8 @@ function selectTnved(code){
 document.addEventListener('DOMContentLoaded', function () {
     initGenderFieldBindings();
 });
+
+function isTenDigits(code) { return /^\d{10}$/.test(code); }
+function isAllowedTnved(code) {
+    return isTenDigits(code) && (!window.HAS_AGGR || (window.HAS_AGGR_LIST || []).some(prefix => code.startsWith(prefix)));
+}

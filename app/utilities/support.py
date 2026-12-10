@@ -50,7 +50,7 @@ from models import (
     users_promos,
     TransactionTypes,
     TransactionStatuses,
-    LinenSizesUnits, ExceptionDataUsers,
+    LinenSizesUnits, AggrOrder, AggrClothesSize, AggrSocksSize, ExceptionDataUsers,
     balance_change_sql,
 )
 from utilities.daily_price import get_cocmd
@@ -186,7 +186,7 @@ def sql_count(func):
     return wrapper
 
 
-def order_count(category: str, order_list) -> tuple:
+def order_count(category: str, order_list, order_has_aggr: bool = False, order_id: int | None = None) -> tuple:
 
     match category:
         case settings.Parfum.CATEGORY:
@@ -230,7 +230,24 @@ def order_count(category: str, order_list) -> tuple:
             return [], 0, 0
     quantity_list = [item[0] * item[2] for sublist in quantity_list_raw for item in sublist]
     rd_exist = True if [el.rd_type for el in order_list if el.rd_type] else False
-    return rd_exist, quantity_list_raw, len(quantity_list), sum(quantity_list)
+    if category in [settings.Clothes.CATEGORY, settings.Socks.CATEGORY] and order_has_aggr and order_id:
+        if category == settings.Clothes.CATEGORY:
+            orders_pos_count = (
+                db.session.query(func.coalesce(func.sum(AggrClothesSize.total_quantity), 0))
+                .join(AggrOrder, AggrClothesSize.aggr_order_id == AggrOrder.id)
+                .filter(AggrOrder.order_id == order_id)
+                .scalar()
+            ) or 0
+        else:
+            orders_pos_count = (
+                db.session.query(func.coalesce(func.sum(AggrSocksSize.total_quantity), 0))
+                .join(AggrOrder, AggrSocksSize.aggr_order_id == AggrOrder.id)
+                .filter(AggrOrder.order_id == order_id)
+                .scalar()
+            ) or 0
+    else:
+        orders_pos_count = sum(quantity_list)
+    return rd_exist, quantity_list_raw, len(quantity_list), orders_pos_count
 
 
 def parfum_orders(user: User, stage: int = settings.OrderStage.CREATING, o_id: int = None, new: bool = False,) -> tuple:
@@ -295,7 +312,8 @@ def orders_list_common(category: str, user: User, new: bool = False, o_id: int =
     trademark = orders[0].trademark
     subcategory = orders[0].subcategory if category in (settings.Clothes.CATEGORY, settings.Cosmetics.CATEGORY, settings.Toys.CATEGORY) else ''
 
-    rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category, order_list=orders)
+    rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(
+        category, order_list=orders, order_has_aggr=order.has_aggr, order_id=order.id)
     if price_exist:
         if category in (settings.Parfum.CATEGORY, settings.Cosmetics.CATEGORY, settings.Toys.CATEGORY):
             price_list = [el.article_price * el.quantity for el in orders]
@@ -304,36 +322,67 @@ def orders_list_common(category: str, user: User, new: bool = False, o_id: int =
         total_price = sum(price_list)
     else:
         total_price = 0
-    olc = Olc(orders, company_type, company_name, company_idn,
+    olc = Olc(order, orders, company_type, company_name, company_idn,
               edo_type, edo_id, mark_type, trademark, orders_pos_count, pos_count, total_price, price_exist, subcategory)
     return olc
 
 
 def check_order_pos(category: str, order: Order) -> Optional[int]:
+    if not order:
+        flash(message=f"Ошибка выполнения обработки. Заказ не найден", category='error')
+        return False
     match category:
 
         case settings.Shoes.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Shoes.CATEGORY,
-                                                                                  order_list=order.shoes)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Shoes.CATEGORY,
+                order_list=order.shoes,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
 
         case settings.Clothes.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Clothes.CATEGORY,
-                                                                                  order_list=order.clothes)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Clothes.CATEGORY,
+                order_list=order.clothes,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case settings.Socks.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Socks.CATEGORY,
-                                                                                  order_list=order.socks)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Socks.CATEGORY,
+                order_list=order.socks,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case settings.Linen.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Linen.CATEGORY,
-                                                                                  order_list=order.linen)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Linen.CATEGORY,
+                order_list=order.linen,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case settings.Parfum.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Parfum.CATEGORY,
-                                                                                  order_list=order.parfum)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Parfum.CATEGORY,
+                order_list=order.parfum,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case settings.Cosmetics.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Cosmetics.CATEGORY,
-                                                                                  order_list=order.cosmetics)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Cosmetics.CATEGORY,
+                order_list=order.cosmetics,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case settings.Toys.CATEGORY:
-            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(category=settings.Toys.CATEGORY,
-                                                                                  order_list=order.toys)
+            rd_exist, quantity_list_raw, pos_count, order_pos_count = order_count(
+                category=settings.Toys.CATEGORY,
+                order_list=order.toys,
+                order_has_aggr=order.has_aggr,
+                order_id=order.id,
+            )
         case _:
             pos_count = settings.ORDER_LIMIT_ARTICLES
 
@@ -502,6 +551,9 @@ def category_order_load_options(category: str) -> list:
     for child in ("sizes_quantities", "set_items"):
         if hasattr(model, child):
             options.append(selectinload(relation).selectinload(getattr(model, child)))
+    if relation_name in {"clothes", "socks"} and hasattr(Order, "aggr_orders"):
+        links = AggrOrder.aggr_clothes_sizes if relation_name == "clothes" else AggrOrder.aggr_socks_sizes
+        options.append(selectinload(Order.aggr_orders).selectinload(links))
     return options
 
 
@@ -563,8 +615,12 @@ def preprocess_order_common(user: User, form_data_raw: ImmutableMultiDict,
             return (None,) * 3
         order = Order(company_type=company_fields["company_type"], company_name=company_fields["company_name"],
                       edo_type=form_dict.get("edo_type"), edo_id=form_dict.get("edo_id"),
+                      has_aggr=category in (settings.Clothes.CATEGORY, settings.Socks.CATEGORY) and bool(form_dict.get("has_aggr")),
                       company_idn=company_fields["company_idn"], mark_type=mark_type_hidden,
                       category=category, stage=settings.OrderStage.CREATING, processed=False, to_delete=False)
+    if not validate_tnved_for_aggr(form_dict.get("tnved_code"), order.has_aggr):
+        flash(message="Указанный ТНВЭД не разрешён для заказа по наборам", category='error')
+        return o_id, None, None
     try:
         check_forbidden_words(form_dict.get("article", "").strip(), "article")
         check_forbidden_words(form_dict.get("trademark", "").strip(), "trademark")
@@ -755,6 +811,8 @@ def parfum_preprocess_order(user: User, form_dict: dict, o_id: int = None, p_id:
 def helper_category_common_index(o_id: int, category: str, category_process_name: str, user: User,
                                  update_flag: int = None, **kwargs):
     with_packages = False
+    has_aggr = False
+    order = None
     subcategory = kwargs.get('subcategory')
     index_kwargs = {'subcategory': subcategory} if subcategory else {}
     active_orders = get_category_p_orders(user=user, category=category, subcategory=kwargs.get('subcategory'), processed=False)
@@ -780,7 +838,7 @@ def helper_category_common_index(o_id: int, category: str, category_process_name
         if _is_product_card_order(user=user, category=category, o_id=o_id):
             return _redirect_product_card_order(o_id=o_id)
 
-        orders, company_type, company_name, company_idn, \
+        order, orders, company_type, company_name, company_idn, \
             edo_type, edo_id, mark_type, trademark, orders_pos_count, pos_count, \
             total_price, price_exist, subcategory = orders_list_common(category=category, user=user, o_id=o_id)
         mark_type_hidden = mark_type
@@ -788,6 +846,9 @@ def helper_category_common_index(o_id: int, category: str, category_process_name
         if not orders:
             flash(message=settings.Messages.NO_SUCH_ORDER, category='error')
             return redirect(url_for(f'{category_process_name}.index', **index_kwargs))
+
+        has_aggr = order.has_aggr
+        aggr_next_num = len(order.aggr_orders) + 1
 
         if update_flag:
             return order_table_update(user=current_user, o_id=o_id, category=category)
@@ -806,6 +867,9 @@ def helper_category_common_index(o_id: int, category: str, category_process_name
         (clothes_all_tnved, clothes_sizes,
          clothes_types_sizes_dict, types, subcategory_name) = ClothesSubcategoryProcessor(
             subcategory=subcategory).get_creds()
+
+    order_aggregation_tnveds_list = settings.ORDER_AGGREGATION_TNVEDS_LIST
+    order_aggregation_tnveds_dict = settings.ORDER_AGGREGATION_TNVEDS_DICT
 
     return render_template(f'categories/category_v2.html', **locals(), **kwargs)
 
@@ -1089,7 +1153,7 @@ def helper_preload_common(
     if not is_pc_order_preview and _is_product_card_order(user=user, category=category, o_id=o_id, stage=stage):
         return _redirect_product_card_order(o_id=o_id)
 
-    orders, company_type, company_name, company_idn, \
+    order, orders, company_type, company_name, company_idn, \
         edo_type, edo_id, mark_type, trademark, orders_pos_count, pos_count, \
         total_price, price_exist, subcategory = orders_list_common(category=category, user=user, o_id=o_id, stage=stage)
 
@@ -1105,7 +1169,8 @@ def helper_preload_common(
     from utilities.download import orders_common_preload
     start_list, page, per_page, offset, pagination, order_list = orders_common_preload(category=category,
                                                                                        company_idn=company_idn,
-                                                                                       orders_list=orders)
+                                                                                       orders_list=orders,
+                                                                                       has_aggr=order.has_aggr)
     archive_flag = request.args.get('archive_flag', 'false').lower() == 'true'
 
     return render_template('preload.html', **locals())
@@ -1389,8 +1454,10 @@ def helper_delete_order_pos(o_id: int, m_id: int, category: str, model: db.Model
     if len(cat_list) > 1:
         if not async_type:
             process_delete_order_pos(category=category, o_id=o_id, m_id=m_id)
+            cleanup_aggr_orders(order_id=o_id, category=category)
         else:
             status = process_delete_order_pos(category=category, o_id=o_id, m_id=m_id, async_type=async_type)
+            cleanup_aggr_orders(order_id=o_id, category=category)
             content = dict(status=status, type='async')
             from utilities.helpers.h_categories import order_table_update
             content.update(order_table_update(user=current_user, o_id=o_id, category=category, jsonify_flag=False))
@@ -1543,7 +1610,7 @@ def check_user_crm(user: User) -> bool:
 
 def get_category_orders(user: User, category: str, o_id: int, stage: int) -> tuple[Optional[Order],
                                                                                    Optional[QueryPagination]]:
-    order = helper_get_order(user=user, category=category, o_id=o_id, stage=stage)
+    order = helper_get_order(user=user, category=category, o_id=o_id, stage=stage, full=True)
 
     if not order:
         order_list = None
@@ -1737,21 +1804,25 @@ def helper_paginate_sql_with_window(
     return page, per_page, offset, pagination, rows
 
 
-def helper_get_order(user: User, category: str, o_id: int, stage: int) -> Optional[Order]:
+def helper_get_order(user: User, category: str, o_id: int, stage: int, full: bool = False) -> Optional[Order]:
+    query = user.orders.filter_by(category=category, stage=stage).filter(~Order.to_delete)
+    if o_id:
+        query = query.filter_by(id=o_id)
 
-    if not o_id:
-        order = user.orders.filter_by(category=category, stage=stage).filter(~Order.to_delete)\
-            .with_entities(Order.company_idn,
-                           Order.company_type,
-                           Order.company_name,
-                           Order.edo_type, Order.edo_id,
-                           Order.mark_type, Order.stage).first()
+    if full:
+        return query.first()  # вернёт полноценный Order с отношениями
     else:
-        order = user.orders.filter_by(category=category, id=o_id, stage=stage).filter(~Order.to_delete)\
-            .with_entities(Order.company_idn, Order.company_type, Order.company_name, Order.edo_type, Order.edo_id,
-                           Order.mark_type, Order.stage).first()
-
-    return order
+        return query.with_entities(
+            Order.company_idn,
+            Order.company_type,
+            Order.company_name,
+            Order.has_aggr,
+            Order.edo_type,
+            Order.edo_id,
+            Order.mark_type,
+            Order.stage,
+            Order.is_moderation,
+        ).first()
 
 
 def h_helper_get_clothes_p_orders(user: User, processed: bool, subcategory: str = None) -> list:
@@ -2015,6 +2086,10 @@ def helper_process_category_order(user: User, order: Order, category: str, order
         return redirect(url_for(f'{_category_name}.index', **redirect_kwargs))
     order = locked_order
     o_id = order.id
+
+    if not ValidatorProcessor.validate_aggr_order_completeness(order=order):
+        flash(message="Включите все размеры заказа в наборы перед оформлением.", category='error')
+        return redirect(url_for(f'{_category_name}.index', o_id=o_id, **redirect_kwargs))
 
     relation = getattr(order, _category_name, ())
     if any(not position.weight_grams or position.weight_grams <= 0 for position in relation):
@@ -4443,7 +4518,7 @@ def helper_get_stmt_full_operator_metrics_report(
             o.edo_type,
             o.edo_id,
             o.mark_type,
-            false AS has_aggr,
+            o.has_aggr,
             o.is_moderation,
             o.payment,
             o.processed,
@@ -4523,3 +4598,37 @@ def check_forbidden_words(field_value: str, field_name: str):
             raise ArticlesException(
                 f"Поле '{field_name}' содержит запрещённое сочетание: '{field_value}'"
             )
+
+
+def cleanup_aggr_orders(order_id: int, category: str):
+    match category:
+        case settings.Clothes.CATEGORY:
+            aggr_orders = AggrOrder.query.filter_by(order_id=order_id, category=settings.CATEGORIES_DICT.get(category)).all()
+            to_delete = [aggr for aggr in aggr_orders if not aggr.aggr_clothes_sizes]
+        case settings.Socks.CATEGORY:
+            aggr_orders = AggrOrder.query.filter_by(order_id=order_id, category=settings.CATEGORIES_DICT.get(category)).all()
+            to_delete = [aggr for aggr in aggr_orders if not aggr.aggr_socks_sizes]
+        case _:
+            return  # Do nothing for other categories
+
+    for aggr in to_delete:
+        db.session.delete(aggr)
+
+    if to_delete:
+        db.session.commit()
+
+
+def validate_tnved_for_aggr(tnved_code: str, has_aggr: bool) -> bool:
+    """
+    Проверка кода ТНВЭД для агрегированного заказа.
+    Возвращает True, если код допустим.
+    """
+    if not has_aggr:
+        return True  # в режиме "позиции" ограничений нет
+
+    tnved_code = (tnved_code or "").strip()
+    if not tnved_code:
+        return True  # пустой код разрешаем
+
+    allowed_prefixes = settings.ORDER_AGGREGATION_TNVEDS_LIST
+    return any(tnved_code.startswith(prefix) for prefix in allowed_prefixes)

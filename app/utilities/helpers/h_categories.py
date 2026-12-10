@@ -4,7 +4,7 @@ from flask import Response, jsonify, request, render_template, url_for
 from sqlalchemy import desc
 
 from config import settings
-from models import db, Order, User, Shoe
+from models import AggrOrder, db, Order, User, Shoe
 
 
 def h_shoe_sba(o_id: int) -> Response:
@@ -57,16 +57,28 @@ def h_category_trademark_sba(u_id: int, o_id: int, model_c: db.Model, category: 
                                                     numrows=numrows)})
 
 
-def order_table_update(user: User, o_id: int, category: str, jsonify_flag: bool = True) -> Union[Response, dict]:
+def order_table_update(user: User, o_id: int, category: str, jsonify_flag: bool = True, has_aggr: bool = False) -> Union[Response, dict]:
     from utilities.support import orders_list_common, helper_paginate_data
-    orders, company_type, company_name, company_idn, \
+
+    order, orders, company_type, company_name, company_idn, \
         edo_type, edo_id, mark_type, trademark, orders_pos_count, pos_count, \
         total_price, price_exist, subcategory = orders_list_common(category=category, user=user, o_id=o_id)
     category_process_name = settings.CATEGORIES_DICT[category]
-    url_kwargs = {'o_id': o_id, 'update_flag': 1}
+    has_aggr = order.has_aggr if order else None
+    url_kwargs = {"o_id": o_id, "update_flag": 1}
     if subcategory:
-        url_kwargs['subcategory'] = subcategory
-    link = f"javascript:{category_process_name}_update_table('" + url_for(f'{category_process_name}.index', **url_kwargs) + "?page={0}');"
+        url_kwargs["subcategory"] = subcategory
+
+    aggr_next_num = (
+        db.session.query(db.func.count(AggrOrder.id))
+        .filter(AggrOrder.order_id == o_id)
+        .scalar() or 0
+    ) + 1
+
+    link = f"javascript:{category_process_name}_update_table('" + url_for(
+        f"{category_process_name}.index",
+        **url_kwargs
+    ) + "?page={0}');"
     page, per_page, offset, pagination, order_list = helper_paginate_data(data=orders, href=link)
 
     return jsonify({'htmlresponse': render_template(f'helpers/{category_process_name}/response_{category_process_name}_table.html', **locals()),

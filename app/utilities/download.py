@@ -1403,6 +1403,9 @@ class ClothesProcessor(OrdersProcessor):
             declar_doc = f"{el.rd_type[0]} {el.rd_name} от {el.rd_date.strftime('%d.%m.%Y')}" \
                 if all([el.rd_date, el.rd_type, el.rd_name]) else ''
             for sq in el.sizes_quantities:
+                quantity = sq.quantity * el.box_quantity
+                if has_aggr and sq.aggr_order_size:
+                    quantity *= sq.aggr_order_size.aggr_order.quantity
                 trademark = OrdersProcessor.placeholder_export_value(el.trademark, "trademark")
                 article = OrdersProcessor.placeholder_export_value(el.article, "article")
                 size_type = OrdersProcessor.normalize_length_width_size_type_for_export(sq.size_type)
@@ -1419,13 +1422,13 @@ class ClothesProcessor(OrdersProcessor):
                              trademark, 'Артикул', article, el.type, el.color, gender, size_type, size,
                              content, tnved, (settings.Clothes.CHILDREN_NUMBER_STANDART if el.is_children
                                               else settings.Clothes.NUMBER_STANDART),
-                             '', '', el.article_price, el.tax, sq.quantity * el.box_quantity, '', '', el.country,
+                             '', '', el.article_price, el.tax, quantity, '', '', el.country,
                              declar_doc, ] if not flag_046 else \
                             ['', '', article, actual_date, full_name, trademark, settings.COUNTRIES_CODES.get(el.country), '',
                              '', settings.Clothes.TYPES_CODES.get(el.type), '', tnved,
                              settings.Clothes.SYZE_TYPES_CODES.get(size_type), size, '', el.color, '', gender,
                              content, 'НЕТ', 'ДА', 'НЕТ', 'НЕТ', 'НЕТ', '', 'НЕТ', '', '', '',
-                             sq.quantity * el.box_quantity, declar_doc, ]
+                             quantity, declar_doc, ]
                 if include_gtin:
                     temp_list = OrdersProcessor.export_gtin_row(temp_list, el, settings.Clothes.CATEGORY, flag_046, include_gtin, size=sq)
                 res_list_common.append(temp_list)
@@ -1508,6 +1511,9 @@ class SocksProcessor(OrdersProcessor):
             declar_doc = f"{el.rd_type[0]} {el.rd_name} от {el.rd_date.strftime('%d.%m.%Y')}" \
                 if all([el.rd_date, el.rd_type, el.rd_name]) else ''
             for sq in el.sizes_quantities:
+                quantity = sq.quantity * el.box_quantity
+                if has_aggr and sq.aggr_order_size:
+                    quantity *= sq.aggr_order_size.aggr_order.quantity
                 trademark = OrdersProcessor.placeholder_export_value(el.trademark, "trademark")
                 article = OrdersProcessor.placeholder_export_value(el.article, "article")
                 size_type = OrdersProcessor.normalize_length_width_size_type_for_export(sq.size_type)
@@ -1526,13 +1532,13 @@ class SocksProcessor(OrdersProcessor):
                              trademark, 'Артикул', article, el.type, el.color, gender, size_type, size,
                              content, tnved, (settings.Socks.CHILDREN_NUMBER_STANDART if getattr(el, "is_children", False)
                                               else settings.Socks.NUMBER_STANDART),
-                             '', '', el.article_price, el.tax, sq.quantity * el.box_quantity, '', '', el.country,
+                             '', '', el.article_price, el.tax, quantity, '', '', el.country,
                              declar_doc, ] if not flag_046 else \
                             ['', '', article, actual_date, full_name, trademark, settings.COUNTRIES_CODES.get(el.country), '',
                              '', settings.Socks.TYPES_CODES.get(el.type), '', tnved,
                              settings.Socks.SYZE_TYPES_CODES.get(size_type), size, '', el.color, '', gender,
                              content, 'НЕТ', 'ДА', 'НЕТ', 'НЕТ', 'НЕТ', '', 'НЕТ', '', '', '',
-                             sq.quantity * el.box_quantity, declar_doc, ]
+                             quantity, declar_doc, ]
                 if include_gtin:
                     temp_list = OrdersProcessor.export_gtin_row(temp_list, el, settings.Socks.CATEGORY, flag_046, include_gtin, size=sq)
                 res_list_common.append(temp_list)
@@ -1609,7 +1615,7 @@ def get_download_info(o_id, user: User, flag_046: bool = False) -> Union[Respons
             return (None,) * 12  # say hi hardcode
 
         category = settings.Shoes.CATEGORY
-        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list)
+        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list, order_has_aggr=order.has_aggr, order_id=order.id)
 
         op = ShoesProcessor(category=settings.Shoes.CATEGORY, company_idn=company_idn, orders_list=order_list,
                             flag_046=flag_046)
@@ -1622,14 +1628,14 @@ def get_download_info(o_id, user: User, flag_046: bool = False) -> Union[Respons
             return (None,) * 12
 
         category = settings.Clothes.CATEGORY
-        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list)
+        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list, order_has_aggr=order.has_aggr, order_id=order.id)
 
         from utilities.support import get_subcategory
         subcategory = get_subcategory(order_id=o_id, category=settings.Clothes.CATEGORY)
 
         category_name_excel = settings.SUB_CATEGORIES_DICT.get(subcategory) if subcategory in ClothesSubcategories.__members__  and subcategory != ClothesSubcategories.common.value else category
 
-        op = ClothesProcessor(category=category, company_idn=company_idn, orders_list=order_list, flag_046=flag_046)
+        op = ClothesProcessor(category=category, company_idn=company_idn, orders_list=order_list, flag_046=flag_046, has_aggr=order.has_aggr)
 
     elif order.category == settings.Socks.CATEGORY:
         # order_list, old_tnved, new_tnved = helper_get_clothes_divided_list(order_id=o_id,)
@@ -1640,9 +1646,9 @@ def get_download_info(o_id, user: User, flag_046: bool = False) -> Union[Respons
             return (None,) * 12
 
         category = settings.Socks.CATEGORY
-        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list)
+        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list, order_has_aggr=order.has_aggr, order_id=order.id)
 
-        op = SocksProcessor(category=category, company_idn=company_idn, orders_list=order_list, flag_046=flag_046)
+        op = SocksProcessor(category=category, company_idn=company_idn, orders_list=order_list, flag_046=flag_046, has_aggr=order.has_aggr)
 
     elif order.category == settings.Linen.CATEGORY:
         order_list = order.linen
@@ -1652,7 +1658,7 @@ def get_download_info(o_id, user: User, flag_046: bool = False) -> Union[Respons
             return (None,) * 12
 
         category = settings.Linen.CATEGORY
-        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list)
+        rd_exist, quantity_list_raw, pos_count, orders_pos_count = order_count(category=category, order_list=order_list, order_has_aggr=order.has_aggr, order_id=order.id)
 
         op = LinenProcessor(category=category, company_idn=company_idn, orders_list=order_list)
     elif order.category == settings.Parfum.CATEGORY:
@@ -1996,13 +2002,13 @@ def _cosmetics_common_preload(company_idn: str, orders_list: list) -> tuple[list
     return start_list, res_list
 
 
-def orders_common_preload(category: str, company_idn: str, orders_list: list) -> tuple:
+def orders_common_preload(category: str, company_idn: str, orders_list: list, has_aggr: bool = False) -> tuple:
     start_list, res_list = [], []
 
     if category == settings.Shoes.CATEGORY:
         # start_list = copy(settings.Shoes.START_RELOAD)
         start_list = copy(settings.Shoes.START_CRM_PRELOAD)
-        sp = ShoesProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        sp = ShoesProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = sp.orders_list
         if any(
             getattr(position, "gtin", None)
@@ -2016,7 +2022,7 @@ def orders_common_preload(category: str, company_idn: str, orders_list: list) ->
     elif category == settings.Clothes.CATEGORY:
         # start_list = copy(settings.Clothes.START_PRELOAD)
         start_list = copy(settings.Clothes.START_CRM_PRELOAD)
-        cp = ClothesProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        cp = ClothesProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = cp.orders_list
         if any(
             getattr(position, "gtin", None)
@@ -2029,7 +2035,7 @@ def orders_common_preload(category: str, company_idn: str, orders_list: list) ->
         res_list = list(map(lambda x: x[1:11] + x[15:18] + x[20:], res_list_raw))
     elif category == settings.Socks.CATEGORY:
         start_list = copy(settings.Socks.START_PRELOAD)
-        cp = SocksProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        cp = SocksProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = cp.orders_list
         if any(
             getattr(position, "gtin", None)
@@ -2042,7 +2048,7 @@ def orders_common_preload(category: str, company_idn: str, orders_list: list) ->
     elif category == settings.Linen.CATEGORY:
         # start_list = copy(settings.Linen.START_PRELOAD)
         start_list = copy(settings.Linen.START_CRM_PRELOAD)
-        lp = LinenProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        lp = LinenProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = lp.orders_list
         if any(
             getattr(position, "gtin", None)
@@ -2056,7 +2062,7 @@ def orders_common_preload(category: str, company_idn: str, orders_list: list) ->
     elif category == settings.Parfum.CATEGORY:
         # start_list = copy(settings.Parfum.START_PRELOAD)
         start_list = copy(settings.Parfum.START_CRM_PRELOAD)
-        p_proc = ParfumProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        p_proc = ParfumProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = p_proc.orders_list
         if any(
             getattr(position, "gtin", None)
@@ -2117,33 +2123,33 @@ def orders_common_preload(category: str, company_idn: str, orders_list: list) ->
 
 
 # temoporary double code for preload because of table specifics
-def crm_orders_common_preload(category: str, company_idn: str, orders_list: list) -> tuple:
+def crm_orders_common_preload(category: str, company_idn: str, orders_list: list, has_aggr: bool = False) -> tuple:
     start_list, res_list = [], []
 
     if category == settings.Shoes.CATEGORY:
         start_list = copy(settings.Shoes.START_CRM_PRELOAD)
-        sp = ShoesProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        sp = ShoesProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = sp.orders_list
         res_list = list(map(lambda x: x[1:11] + x[14:], res_list_raw))
         # res_list = list(map(lambda x: x[:12] + x[14:], res_list_raw))
     elif category == settings.Clothes.CATEGORY:
         start_list = copy(settings.Clothes.START_CRM_PRELOAD)
-        cp = ClothesProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        cp = ClothesProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = cp.orders_list
         res_list = list(map(lambda x: x[1:11] + x[15:18] + x[20:], res_list_raw))
     elif category == settings.Socks.CATEGORY:
         start_list = copy(settings.Clothes.START_CRM_PRELOAD)
-        cp = SocksProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        cp = SocksProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = cp.orders_list
         res_list = list(map(lambda x: x[1:11] + x[15:18] + x[20:], res_list_raw))
     elif category == settings.Linen.CATEGORY:
         start_list = copy(settings.Linen.START_CRM_PRELOAD)
-        lp = LinenProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        lp = LinenProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = lp.orders_list
         res_list = list(map(lambda x: x[1:11] + x[15:18] + x[20:], res_list_raw))
     elif category == settings.Parfum.CATEGORY:
         start_list = copy(settings.Parfum.START_CRM_PRELOAD)
-        p_proc = ParfumProcessor(company_idn=company_idn, category=category, orders_list=orders_list)
+        p_proc = ParfumProcessor(company_idn=company_idn, category=category, orders_list=orders_list, has_aggr=has_aggr)
         res_list_raw = p_proc.orders_list
         res_list = list(map(lambda x: x[1:8] + x[12:15] + x[17:], res_list_raw))
     elif category == settings.Cosmetics.CATEGORY:
