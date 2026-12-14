@@ -195,12 +195,10 @@ def _add_field_checks(sheet, key):
               errorTitle='Вес в граммах', error='Укажите целое число больше 0.')
 
 
-def build_workbook(key: str, catalogs: TemplateCatalogs, *, appearance: str = 'new') -> BytesIO:
+def build_workbook(key: str, catalogs: TemplateCatalogs) -> BytesIO:
     """Build a workbook entirely in memory using declarative presentation layouts."""
     if key not in TEMPLATE_FILENAMES:
         raise ValueError(f'Unsupported Excel template: {key}')
-    if appearance not in ('new', 'old'):
-        raise ValueError(f'Unsupported Excel appearance: {appearance}')
     layout = _layout(key)
     book = Workbook()
     book.remove(book.active)
@@ -217,8 +215,7 @@ def build_workbook(key: str, catalogs: TemplateCatalogs, *, appearance: str = 'n
     _fill_references(book, data, key, catalogs)
     _fill_tnved(book, catalogs)
     _add_field_checks(data, key)
-    if appearance == 'new':
-        apply_presentation(book, key)
+    apply_presentation(book, key)
     book.calculation.fullCalcOnLoad = True
     book.calculation.forceFullCalc = True
     stream = BytesIO()

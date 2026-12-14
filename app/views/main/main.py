@@ -1,4 +1,4 @@
-from flask import Blueprint, abort, render_template, send_file, send_from_directory, Response, request, jsonify
+from flask import Blueprint, render_template, send_file, send_from_directory, Response, request, jsonify
 from flask_login import login_required, current_user
 from sqlalchemy import text
 
@@ -91,10 +91,7 @@ def check_csrf():
 def download_template_table(filename: str):
     from utilities.excel_templates import generate_template
 
-    appearance = request.args.get('appearance', 'new')
-    if appearance not in ('new', 'old'):
-        abort(400)
-    template = generate_template(filename, appearance=appearance)
+    template = generate_template(filename)
     if template is not None:
         return send_file(
             template,

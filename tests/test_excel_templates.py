@@ -13,14 +13,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
-from flask import Flask, abort, request, send_file
-from werkzeug.exceptions import BadRequest
+from flask import Flask, send_file
 
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.formula.translate import Translator
-from openpyxl.styles import Alignment, Fill, Font
+from openpyxl.styles import Alignment
 from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,26 +125,6 @@ class GeneratedExcelTests(unittest.TestCase):
                             if cell.value is not None and not isinstance(cell, MergedCell):
                                 self.assertEqual(cell.font.name, FONT_NAME, (sheet.title, cell.coordinate))
 
-    def test_old_appearance_keeps_legacy_header_and_same_data_and_validations(self):
-        for key in TEMPLATE_FILENAMES:
-            with self.subTest(template=key):
-                old = load_workbook(build_workbook(key, catalogs(key), appearance='old'))
-                new = load_workbook(BytesIO(self.files[key]))
-                layout, styles = layout_contract(key)
-                header_style = next(style for coordinate, _, style in layout['sheets'][0]['cells'] if coordinate == 'A1')
-                self.assertEqual(copy(old['Данные']['A1'].font), Font.from_tree(fromstring(styles[header_style]['font'])))
-                self.assertEqual(copy(old['Данные']['A1'].fill), Fill.from_tree(fromstring(styles[header_style]['fill'])))
-                self.assertEqual(old.sheetnames, new.sheetnames)
-                self.assertEqual({name: entry.attr_text for name, entry in old.defined_names.items()},
-                                 {name: entry.attr_text for name, entry in new.defined_names.items()})
-                for sheet in old:
-                    other = new[sheet.title]
-                    self.assertEqual(list(sheet.values), list(other.values), sheet.title)
-                    self.assertEqual(str(sheet.data_validations), str(other.data_validations))
-                    self.assertEqual(set(map(str, sheet.merged_cells.ranges)),
-                                     set(map(str, other.merged_cells.ranges)))
-        with self.assertRaises(ValueError):
-            build_workbook('clothes', catalogs('clothes'), appearance='unknown')
 
     def test_validations_cover_all_data_rows_and_resolve_to_current_catalogs(self):
         for key, content in self.files.items():
@@ -256,30 +235,26 @@ class GeneratedExcelTests(unittest.TestCase):
             self.assertIn('user_activated', decorators)
             function.decorator_list = []
             calls = []
-            def generated(filename, *, appearance='new'):
-                calls.append((filename, appearance))
+            def generated(filename):
+                calls.append(filename)
                 return BytesIO(b'generated workbook') if filename.endswith('.xlsx') else None
             fallback = lambda *args, **kwargs: 'static download'
             namespace = dict(generate_template=generated, send_file=send_file, send_from_directory=fallback,
-                             request=request, abort=abort,
                              settings=SimpleNamespace(DOWNLOAD_DIR='/tmp'))
             exec(compile(ast.Module(body=[function], type_ignores=[]), path, 'exec'), namespace)
-            with app.test_request_context(), patch('utilities.excel_templates.generate_template', generated):
-                response = namespace[name](TEMPLATE_FILENAMES['clothes'])
-                self.assertEqual(response.mimetype, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-                self.assertIn('attachment', response.headers['Content-Disposition'])
-                self.assertEqual(response.cache_control.max_age, 0)
-                response.direct_passthrough = False
-                self.assertEqual(response.get_data(), b'generated workbook')
-                response.close()
-                self.assertEqual(calls[-1], (TEMPLATE_FILENAMES['clothes'], 'new'))
-                self.assertEqual(namespace[name]('instruction.docx'), 'static download')
-            with app.test_request_context('/?appearance=old'), patch('utilities.excel_templates.generate_template', generated):
-                response = namespace[name](TEMPLATE_FILENAMES['clothes'])
-                self.assertEqual(calls[-1], (TEMPLATE_FILENAMES['clothes'], 'old'))
-                response.close()
-            with app.test_request_context('/?appearance=unknown'), self.assertRaises(BadRequest):
-                namespace[name](TEMPLATE_FILENAMES['clothes'])
+            for query in ('', '?appearance=new', '?appearance=old', '?appearance=unknown'):
+                with self.subTest(route=name, query=query), app.test_request_context('/' + query), \
+                        patch('utilities.excel_templates.generate_template', generated):
+                    response = namespace[name](TEMPLATE_FILENAMES['clothes'])
+                    self.assertEqual(response.mimetype, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                    self.assertIn('attachment', response.headers['Content-Disposition'])
+                    self.assertEqual(response.cache_control.max_age, 0)
+                    response.direct_passthrough = False
+                    self.assertEqual(response.get_data(), b'generated workbook')
+                    response.close()
+                    self.assertEqual(calls[-1], TEMPLATE_FILENAMES['clothes'])
+                    for filename in ('instruction.docx', 'инструкция по упд.pdf'):
+                        self.assertEqual(namespace[name](filename), 'static download')
 
 
 class CatalogAdapterTests(unittest.TestCase):

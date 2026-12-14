@@ -3,7 +3,7 @@
 from .renderer import TEMPLATE_FILENAMES, build_workbook
 
 
-def generate_template(filename: str, *, appearance: str = 'new'):
+def generate_template(filename: str):
     """Return an XLSX stream for a supported name, or None for other downloads."""
     key = next((key for key, name in TEMPLATE_FILENAMES.items() if name == filename), None)
     if key is None:
@@ -11,4 +11,4 @@ def generate_template(filename: str, *, appearance: str = 'new'):
 
     from .catalogs import get_template_catalogs
 
-    return build_workbook(key, get_template_catalogs(key), appearance=appearance)
+    return build_workbook(key, get_template_catalogs(key))

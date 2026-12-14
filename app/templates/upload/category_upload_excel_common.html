@@ -30,10 +30,7 @@
                     readonly="true">
                     <option disabled value="#" selected>Выбрать шаблон таблицы</option>
                     {% for el in templates %}
-                        <optgroup label="{{ el[1] }}">
-                            <option value="{{ url_for('requests_common.download_file', filename=el[0], appearance='new') }}">Новое оформление</option>
-                            <option value="{{ url_for('requests_common.download_file', filename=el[0], appearance='old') }}">Старое оформление</option>
-                        </optgroup>
+                        <option value="{{ url_for('requests_common.download_file', filename=el[0]) }}">{{ el[1] }}</option>
                     {% endfor %}
                 </select>
                 <button type="button" class="btn btn-dark ms-2" onclick="downloadExcelTemplate(this)">Скачать</button>
