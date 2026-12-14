@@ -16,7 +16,7 @@ openpyxl==3.1.5
 numpy==2.4.6
 pandas==2.3.3  # 3.x: astype(str) оставляет NaN вместо строки "nan", на этом построен разбор Excel в upload_order
 pdfrw==0.4
-Pillow==12.3.0
+Pillow==13.0.0
 pymupdf==1.28.2
 psycopg2-binary==2.9.13
 pydantic==2.14.1
