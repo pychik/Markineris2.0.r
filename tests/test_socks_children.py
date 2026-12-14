@@ -373,15 +373,19 @@ class SocksChildrenTests(unittest.TestCase):
         from contextlib import closing
         from openpyxl import load_workbook
         from openpyxl.formula.translate import Translator
+        from test_excel_templates import generated_workbook
 
         ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-        path = ROOT/'app/download_dir/system_files/носки_по каждому размеру.xlsx'
-        with ZipFile(path) as book:
+        stream = generated_workbook('socks',
+                                    size_types=('РОССИЯ', 'МЕЖДУНАРОДНЫЙ', 'month', 'years', FOOT_LENGTH_SIZE_TYPE),
+                                    children=('Да', 'Нет'))
+        with ZipFile(stream) as book:
             data = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
         validations = {v.get('sqref'): v.findtext('m:formula1', namespaces=ns) for v in data.findall('.//m:dataValidation', ns)}
-        self.assertEqual(validations['S7:S1045'], 'Справочники!$G$2:$G$3')
-        self.assertEqual(validations['I7:I1045'], 'Справочники!$D$2:$D$6')
-        with closing(load_workbook(path, read_only=True)) as book:
+        self.assertEqual(validations['S7:S1608'], 'Upload_children')
+        self.assertEqual(validations['I7:I1608'], 'Upload_size_types')
+        stream.seek(0)
+        with closing(load_workbook(stream, read_only=True)) as book:
             data, catalog, reference = book.worksheets[:3]
             self.assertEqual(data['S1'].value, 'Детский товар')
             self.assertEqual([catalog[coord].value for coord in ['D4', 'D5', 'G2', 'G3']],
@@ -402,12 +406,12 @@ class SocksChildrenTests(unittest.TestCase):
                 sheet, coords = next(book.defined_names[name].destinations)
                 self.assertEqual([row[0].value for row in book[sheet][coords]], list(expected))
             first_formula = data['B7'].value
-            self.assertEqual(data['B1045'].value,
-                             Translator(first_formula, origin='B7').translate_formula('B1045'))
+            self.assertEqual(data['B1608'].value,
+                             Translator(first_formula, origin='B7').translate_formula('B1608'))
             self.assertTrue(all(row[0].data_type == 'f' for row in data.iter_rows(
-                min_row=7, max_row=1045, min_col=2, max_col=2)))
+                min_row=7, max_row=1608, min_col=2, max_col=2)))
             self.assertTrue(all(row[0].number_format == '@' for row in data.iter_rows(
-                min_row=7, max_row=1045, min_col=10, max_col=10)))
+                min_row=7, max_row=1608, min_col=10, max_col=10)))
 
     def test_export_regulation_per_position_and_046_preserves_age(self):
         tree = ast.parse((ROOT/'app/config.py').read_text())

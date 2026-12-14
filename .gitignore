@@ -189,3 +189,7 @@ elk/secrets/
 
 app/views/main/categories/toys/*.xlsx
 app/views/main/categories/toys/.~lock.*#
+
+# Legacy upload templates stay local; the service generates its workbooks.
+/app/download_dir/system_files/*.xlsx
+/app/download_dir/backup/*.xlsx

@@ -162,7 +162,9 @@ class GlovesSizesTests(unittest.TestCase):
     def test_excel_template_has_type_ranges_and_valid_examples(self):
         from openpyxl import load_workbook
         from app.utilities.clothes_tnved_content import clothes_tnved_content_error
-        workbook = load_workbook(ROOT / 'app/download_dir/system_files/перчатки_по каждому размеру.xlsx')
+        from test_excel_templates import generated_workbook
+        workbook = load_workbook(generated_workbook(
+            'gloves', size_types=('РОССИЯ', 'ОБХВАТ ЛАДОНИ', 'МЕЖДУНАРОДНЫЙ')))
         self.assertEqual(workbook['Справочники']['G3'].value, 'ОБХВАТ ЛАДОНИ')
         sheet = workbook['Справочник размеров одежды']
         self.assertEqual([sheet.cell(row, 3).value for row in range(3, 16)], [str(i) for i in range(13)])

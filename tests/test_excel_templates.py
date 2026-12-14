@@ -2,13 +2,16 @@
 
 import ast
 import importlib.util
+import json
 import sys
 import unittest
 from copy import copy
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from xml.etree.ElementTree import fromstring
 
 from flask import Flask, abort, request, send_file
 from werkzeug.exceptions import BadRequest
@@ -17,6 +20,8 @@ import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.formula.translate import Translator
+from openpyxl.styles import Alignment, Fill, Font
+from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
@@ -53,36 +58,56 @@ def catalogs(key):
     )
 
 
+def generated_workbook(key, **reference_values):
+    """In-memory fixtures shared with category tests; no local XLSX required."""
+    fixture = catalogs(key)
+    references = tuple(replace(reference, values=tuple(reference_values.get(reference.key, reference.values)))
+                       for reference in fixture.references)
+    return build_workbook(key, replace(fixture, references=references))
+
+
+def layout_contract(key):
+    folder = ROOT / 'app/utilities/excel_templates/layouts'
+    return (json.loads((folder / f'{key}.json').read_text()),
+            json.loads((folder / 'styles.json').read_text()))
+
+
 class GeneratedExcelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.files = {key: build_workbook(key, catalogs(key)).getvalue() for key in TEMPLATE_FILENAMES}
 
-    def test_headers_examples_sizes_and_layout_match_existing_workbooks(self):
-        for key, filename in TEMPLATE_FILENAMES.items():
+    def test_headers_examples_sizes_and_geometry_match_layout_contract(self):
+        for key in TEMPLATE_FILENAMES:
             with self.subTest(template=key):
-                original = load_workbook(ROOT / 'app/download_dir/system_files' / filename)
+                layout, styles = layout_contract(key)
+                expected = layout['sheets'][0]
+                cells = {coordinate: (value, style) for coordinate, value, style in expected['cells']}
                 generated = load_workbook(BytesIO(self.files[key]))
-                self.assertEqual(generated.sheetnames, original.sheetnames)
+                self.assertEqual(generated.sheetnames, ['Данные', 'Справочники',
+                                 *[sheet['name'] for sheet in layout['sheets'][1:]], 'ТНВЭД'])
                 self.assertEqual(set(map(str, generated['Данные'].merged_cells.ranges)),
-                                 set(map(str, original['Данные'].merged_cells.ranges)))
+                                 set(expected['merges']))
                 data = generated['Данные']
                 for row in data.iter_rows(max_row=8):
                     for cell in row:
-                        old = original['Данные'][cell.coordinate]
-                        self.assertEqual(cell.value, old.value, cell.coordinate)
-                        if isinstance(old, MergedCell):
-                            continue  # Merged text uses the top-left cell's font and format.
-                        self.assertEqual(cell.number_format, old.number_format, cell.coordinate)
-                        self.assertEqual(copy(cell.alignment), copy(old.alignment), cell.coordinate)
-                for column, dimension in original['Данные'].column_dimensions.items():
-                    if dimension.min <= data.max_column:
-                        self.assertEqual(data.column_dimensions[column].width, dimension.width)
+                        value, style = cells.get(cell.coordinate, (None, expected['default_style']))
+                        self.assertEqual(cell.value, value, cell.coordinate)
+                        if isinstance(cell, MergedCell):
+                            continue
+                        self.assertEqual(cell.number_format, styles[style]['number_format'], cell.coordinate)
+                        self.assertEqual(copy(cell.alignment), Alignment.from_tree(fromstring(styles[style]['alignment'])), cell.coordinate)
+                for dimension in expected['columns']:
+                    column = get_column_letter(dimension['min'])
+                    self.assertEqual(data.column_dimensions[column].width, dimension['width'])
+                heights = dict(expected['rows'])
                 for row in range(1, 9):
-                    self.assertEqual(data.row_dimensions[row].height, original['Данные'].row_dimensions[row].height)
-                for name in generated.sheetnames:
-                    if name.startswith('Справочник размеров'):
-                        self.assertEqual(list(generated[name].values), list(original[name].values))
+                    self.assertEqual(data.row_dimensions[row].height, heights.get(row, {}).get('ht'))
+                for sheet in layout['sheets'][1:]:
+                    values = {coordinate: value for coordinate, value, _ in sheet['cells']}
+                    for row in generated[sheet['name']]:
+                        for cell in row:
+                            self.assertEqual(cell.value, values.get(cell.coordinate), cell.coordinate)
 
     def test_every_template_uses_one_theme_and_keeps_yellow_input_fields(self):
         for key, content in self.files.items():
@@ -102,13 +127,14 @@ class GeneratedExcelTests(unittest.TestCase):
                                 self.assertEqual(cell.font.name, FONT_NAME, (sheet.title, cell.coordinate))
 
     def test_old_appearance_keeps_legacy_header_and_same_data_and_validations(self):
-        for key, filename in TEMPLATE_FILENAMES.items():
+        for key in TEMPLATE_FILENAMES:
             with self.subTest(template=key):
                 old = load_workbook(build_workbook(key, catalogs(key), appearance='old'))
                 new = load_workbook(BytesIO(self.files[key]))
-                original = load_workbook(ROOT / 'app/download_dir/system_files' / filename)
-                self.assertEqual(copy(old['Данные']['A1'].font), copy(original['Данные']['A1'].font))
-                self.assertEqual(copy(old['Данные']['A1'].fill), copy(original['Данные']['A1'].fill))
+                layout, styles = layout_contract(key)
+                header_style = next(style for coordinate, _, style in layout['sheets'][0]['cells'] if coordinate == 'A1')
+                self.assertEqual(copy(old['Данные']['A1'].font), Font.from_tree(fromstring(styles[header_style]['font'])))
+                self.assertEqual(copy(old['Данные']['A1'].fill), Fill.from_tree(fromstring(styles[header_style]['fill'])))
                 self.assertEqual(old.sheetnames, new.sheetnames)
                 self.assertEqual({name: entry.attr_text for name, entry in old.defined_names.items()},
                                  {name: entry.attr_text for name, entry in new.defined_names.items()})

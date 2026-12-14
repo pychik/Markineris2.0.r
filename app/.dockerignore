@@ -5,3 +5,7 @@ static
 **/__pycache__
 .gitignore
 README.md
+
+# Upload workbooks are generated; local legacy copies must not enter the image.
+download_dir/system_files/*.xlsx
+download_dir/backup/*.xlsx
