@@ -3,7 +3,9 @@
         requestPath: "",
         subcategories: [],
         subcategory: null,
+        categoryName: "",
     };
+    let templateDownloading = false;
 
     function getUploadForm() {
         return document.getElementById("uploadForm");
@@ -47,20 +49,81 @@
         }
     }
 
-    function getResponseFilename(response) {
+    function getResponseFilename(response, fallback = "upload_errors.txt") {
         const disposition = response.headers.get("Content-Disposition") || "";
         const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
         if (utf8Match && utf8Match[1]) {
-            return decodeURIComponent(utf8Match[1]);
+            try {
+                return decodeURIComponent(utf8Match[1]);
+            } catch (_) {
+                return fallback;
+            }
         }
 
-        const simpleMatch = disposition.match(/filename="?([^"]+)"?/i);
-        if (simpleMatch && simpleMatch[1]) {
-            return simpleMatch[1];
+        const simpleMatch = disposition.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+        if (simpleMatch) {
+            return (simpleMatch[1] || simpleMatch[2]).trim();
         }
 
-        return "upload_errors.txt";
+        return fallback;
     }
+
+    window.downloadExcelTemplate = async function (button) {
+        if (templateDownloading) {
+            return false;
+        }
+        const select = document.getElementById("DownloadTemplates");
+        if (!select || !select.value || select.value === "#") {
+            make_message("Для скачивания шаблона сначала выберите его.", "warning");
+            return false;
+        }
+
+        templateDownloading = true;
+        const buttonDisabled = button.disabled;
+        const selectDisabled = select.disabled;
+        button.disabled = true;
+        select.disabled = true;
+        loadingCircle();
+        let downloadUrl;
+        try {
+            const response = await fetch(select.value, {
+                credentials: "same-origin",
+                headers: {"X-Requested-With": "XMLHttpRequest"},
+            });
+            const disposition = response.headers.get("Content-Disposition") || "";
+            if (!response.ok || !disposition.toLowerCase().includes("attachment")) {
+                throw new Error("Template download failed");
+            }
+            const blob = await response.blob();
+            if (!blob.size) {
+                throw new Error("Empty template");
+            }
+            downloadUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = downloadUrl;
+            link.download = getResponseFilename(response, "шаблон.xlsx");
+            document.body.appendChild(link);
+            try {
+                link.click();
+            } finally {
+                link.remove();
+            }
+            const title = uploadConfig.categoryName ? ` «${uploadConfig.categoryName}»` : "";
+            make_message(`Шаблон${title} подготовлен и скачан.`, "success");
+        } catch (_) {
+            make_message("Не удалось скачать шаблон. Попробуйте ещё раз или обновите страницу.", "error");
+        } finally {
+            templateDownloading = false;
+            button.disabled = buttonDisabled;
+            select.disabled = selectDisabled;
+            close_Loading_circle();
+            if (downloadUrl) {
+                // Allow the browser to start reading the download before cleanup.
+                setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+            }
+        }
+        return false;
+    };
 
     async function submitUploadForm(uploadForm) {
         const response = await fetch(uploadForm.action, {
@@ -147,6 +210,7 @@
             requestPath: config.requestPath,
             subcategories: config.subcategories || [],
             subcategory: config.subcategory || null,
+            categoryName: config.categoryName || "",
         };
 
         bindLoadingButtons();

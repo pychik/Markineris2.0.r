@@ -291,7 +291,7 @@ def h_order_book_detail(u_id: int):
     cosmetics_category = settings.Cosmetics.CATEGORY
     toys_category = settings.Toys.CATEGORY
     category_requires_subcategory = (cosmetics_category, toys_category)
-    subcategories_dict = settings.SUB_CATEGORIES_DICT
+    subcategories_dict = {**settings.SUB_CATEGORIES_DICT, 'socks': settings.Socks.CATEGORY}
     active_orders_raw = (
         current_user.orders.filter_by(stage=settings.OrderStage.CREATING, is_moderation=False)
         .filter(~Order.processed, ~Order.to_delete)
@@ -316,13 +316,17 @@ def h_order_book_detail(u_id: int):
     )
     active_orders = []
     for el in categories.keys():
+        if el == settings.Socks.CATEGORY:
+            continue
         if el in ("одежда", settings.Cosmetics.CATEGORY, settings.Toys.CATEGORY):
-            orders_for_category = list(filter(lambda x: x.category == el, active_orders_raw))
+            orders_for_category = [order for order in active_orders_raw
+                                   if order.category == el or
+                                   (el == settings.Clothes.CATEGORY and order.category == settings.Socks.CATEGORY)]
             subcategories = {}
             for order in orders_for_category:
                 if el in category_requires_subcategory and not order.subcategory:
                     continue
-                subcat = order.subcategory or "общий"
+                subcat = 'socks' if order.category == settings.Socks.CATEGORY else order.subcategory or "общий"
                 if subcat not in subcategories:
                     subcategories[subcat] = []
                 subcategories[subcat].append(order)

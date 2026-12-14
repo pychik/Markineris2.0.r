@@ -30,12 +30,13 @@
                     readonly="true">
                     <option disabled value="#" selected>Выбрать шаблон таблицы</option>
                     {% for el in templates %}
-                        <option value="{{ url_for('requests_common.download_file', filename=el[0])}}">
-                          {{ el[1] }}
-                        </option>
+                        <optgroup label="{{ el[1] }}">
+                            <option value="{{ url_for('requests_common.download_file', filename=el[0], appearance='new') }}">Новое оформление</option>
+                            <option value="{{ url_for('requests_common.download_file', filename=el[0], appearance='old') }}">Старое оформление</option>
+                        </optgroup>
                     {% endfor %}
                 </select>
-                <button class="btn btn-dark ms-2" onclick="DTTemplate()">Скачать</button>
+                <button type="button" class="btn btn-dark ms-2" onclick="downloadExcelTemplate(this)">Скачать</button>
             </div>
             <small class="text-muted mt-2 d-block text-center">
                 Не допускаются артикулы:<br>
@@ -64,11 +65,12 @@
 
 {% include 'helpers/modal_questions_org.html' %}
 
-<script src="{{ url_for('static', filename='main_v2/js/common_excel_upload.js') }}"></script>
+<script src="{{ url_for('static', filename='main_v2/js/common_excel_upload.js', v='3') }}"></script>
 <script>
 window.addEventListener("DOMContentLoaded", function () {
     initCommonExcelUpload({
         requestPath: {{ request.path | tojson }},
+        categoryName: {{ category_name | tojson }},
         subcategories: {{ (subcategories_dict.keys() | list)[: -1] | tojson }},
         subcategory: new URLSearchParams(window.location.search).get("subcategory"),
     });

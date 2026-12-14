@@ -1,6 +1,6 @@
 from utilities.order_agregation import h_create_aggr_order, h_delete_aggr_order, h_get_all_aggr_orders, h_add_items_to_aggr
 
-from flask import Blueprint, send_from_directory
+from flask import Blueprint, abort, request, send_file, send_from_directory
 from flask_login import login_required
 
 from config import settings
@@ -25,6 +25,20 @@ def dadata_party_by_inn():
 @login_required
 @user_activated
 def download_file(filename: str):
+    from utilities.excel_templates import generate_template
+
+    appearance = request.args.get('appearance', 'new')
+    if appearance not in ('new', 'old'):
+        abort(400)
+    template = generate_template(filename, appearance=appearance)
+    if template is not None:
+        return send_file(
+            template,
+            download_name=filename,
+            as_attachment=True,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            max_age=0,
+        )
     return send_from_directory(f"{settings.DOWNLOAD_DIR}/system_files", filename, as_attachment=True)
 
 
