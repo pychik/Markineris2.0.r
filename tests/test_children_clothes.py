@@ -46,7 +46,7 @@ class ChildrenClothesTests(unittest.TestCase):
         self.assertEqual([len(row) for row in rows], [23, 23])
         self.assertEqual([row[13] for row in rows], [constants['NUMBER_STANDART'], constants['CHILDREN_NUMBER_STANDART']])
         self.assertIn('017/2011', rows[0][13])
-        self.assertIn('007/2011', rows[1][13])
+        self.assertEqual(rows[1][13], 'ТР ТС 007/2011 "О безопасности продукции, предназначенной для детей и подростков"')
         self.assertEqual(inner, rows)
         self.assertEqual(outer, [])
         rows_046, _, _ = export(items, flag_046=True)

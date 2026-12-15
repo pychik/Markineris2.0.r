@@ -435,7 +435,7 @@ class SocksChildrenTests(unittest.TestCase):
         rows, outer, inner = export(items)
         self.assertEqual([len(row) for row in rows], [23, 23])
         self.assertIn('017/2011', rows[0][13])
-        self.assertIn('007/2011', rows[1][13])
+        self.assertEqual(rows[1][13], 'ТР ТС 007/2011 "О безопасности продукции, предназначенной для детей и подростков"')
         self.assertEqual(rows[1][9:11], ['МЕЖДУНАРОДНЫЙ', '1,5 years'])
         self.assertIn('НОСКИ детские', rows[1][2])
         self.assertEqual([row[18] for row in rows], [6, 6])
