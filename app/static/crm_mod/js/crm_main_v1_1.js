@@ -74,56 +74,97 @@ async function loadOrderDetails(order, document) {
 }
 
 
-function cancel_order(order_idn, o_id, decrement_id,  url_text, csrf){
-        document.getElementById("cancel_orderModalLabel").innerHTML = `Вы хотите отменить заказ номер ${order_idn}!`
-        document.getElementById("order_cancel_block").innerHTML = `
-                <div class="modal-body text-justify">
-                    <form id="cancel_order_form" method="post" action="${url_text}"
-                                    title="Отменить заказ № ${order_idn}"><input type="hidden" name="csrf_token" value="${csrf}"/>
-                                    <label style="font_size:14:px">Причина отмены заказа!</label>
-                                    <input type="text" minlength="3" maxlength="150" id="cancel_order_comment" name="cancel_order_comment" class="form-control"
-                                           placeholder="Введите причину отказа" required>
-                    </form>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="clear_cancel_order()" data-bs-dismiss="modal">Отмена</button>
-                    <button class="btn btn-sm bg-danger text-white mt-1" type="button" data-bs-dismiss="modal"
-                            onclick="provide_cancel_order('${url_text}', '${csrf}', '${o_id}', '${decrement_id}'); clear_cancel_order();">
-                        Отправить заказ в отменённые</button>
-                </div>`
-// document.getElementById('problem_order_form').submit()
-        $('#cancel_orderModal').modal('show')
+function validate_order_reason(inputId, errorId, emptyMessage) {
+    const input = document.getElementById(inputId);
+    const value = input.value.trim();
+    const error = document.getElementById(errorId);
+    if (value.length < 3 || value.length > 150) {
+        error.textContent = !value ? emptyMessage : (
+            value.length < 3 ? 'Введите минимум 3 символа' : 'Введите не более 150 символов');
+        error.hidden = false;
+        input.classList.add('is-invalid');
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        return null;
     }
-
-function clear_cancel_order(){
-    document.getElementById("cancel_orderModalLabel").innerHTML = ''
-    document.getElementById("order_cancel_block").innerHTML = ''
+    input.classList.remove('is-invalid');
+    input.removeAttribute('aria-invalid');
+    error.hidden = true;
+    return value;
 }
 
-function provide_cancel_order(url, csrf, o_id, decrement_id){
-    if(document.getElementById('cancel_order_form').reportValidity()){
-        let card_block_id = 'cancel_order' + o_id;
-        $.ajax({
+function cancel_order(order_idn, o_id, decrement_id, url_text, csrf) {
+    document.getElementById("cancel_orderModalLabel").innerHTML = `Вы хотите отменить заказ номер ${order_idn}!`;
+    document.getElementById("order_cancel_block").innerHTML = `
+        <div class="modal-body text-justify">
+            <form id="cancel_order_form" method="post" action="${url_text}" novalidate
+                  title="Отменить заказ № ${order_idn}">
+                <input type="hidden" name="csrf_token" value="${csrf}"/>
+                <label for="cancel_order_comment">Причина отмены заказа!</label>
+                <input type="text" minlength="3" maxlength="150" id="cancel_order_comment"
+                       name="cancel_order_comment" class="form-control" aria-describedby="cancel_order_error"
+                       placeholder="Введите причину отмены" required>
+                <div id="cancel_order_error" class="text-danger small mt-1" aria-live="polite" hidden></div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="clear_cancel_order()" data-bs-dismiss="modal">Отмена</button>
+            <button class="btn btn-sm bg-danger text-white mt-1" type="submit" form="cancel_order_form">
+                Отправить заказ в отменённые</button>
+        </div>`;
+    document.getElementById('cancel_order_form').addEventListener('submit', function(event) {
+        event.preventDefault();
+        provide_cancel_order(url_text, csrf, o_id, decrement_id);
+    });
+    document.getElementById('cancel_order_comment').addEventListener('input', function() {
+        this.classList.remove('is-invalid');
+        this.removeAttribute('aria-invalid');
+        document.getElementById('cancel_order_error').hidden = true;
+    });
+    $('#cancel_orderModal').modal('show');
+}
+
+function clear_cancel_order() {
+    document.getElementById("cancel_orderModalLabel").innerHTML = '';
+    document.getElementById("order_cancel_block").innerHTML = '';
+}
+
+function provide_cancel_order(url, csrf, o_id, decrement_id) {
+    const form = document.getElementById('cancel_order_form');
+    const input = document.getElementById('cancel_order_comment');
+    if (!form || !input || form.dataset.submitting === 'true') return;
+
+    const comment = validate_order_reason('cancel_order_comment', 'cancel_order_error', 'Напишите причину отмены');
+    if (comment === null) return;
+
+    form.dataset.submitting = 'true';
+    const button = document.querySelector('[form="cancel_order_form"]');
+    button.disabled = true;
+    $.ajax({
         url: url,
         headers: {"X-CSRFToken": csrf},
         method: "POST",
-        data: {'cancel_order_comment': document.getElementById('cancel_order_comment').value},
-        success: function (data) {
-``            // make_message(data.message, data.status);
+        data: {'cancel_order_comment': comment},
+        success: function(data) {
             if (data.status === 'success') {
-                // update_url_category();
-                // update_crm_info();
-                 removeOrder(document.getElementById(card_block_id), o_id, decrement_id);
+                removeOrder(document.getElementById('cancel_order' + o_id), o_id, decrement_id);
+                $('#cancel_orderModal').modal('hide');
+                clear_cancel_order();
             }
             make_message(data.message, data.status);
-
         },
-        error: function () {
-            make_message('Ошибка CSRF. Обновите страницу и попробуйте снова', 'danger');
-            // close_Loading_circle();
+        error: function() {
+            const error = document.getElementById('cancel_order_error');
+            if (error) {
+                error.textContent = 'Не удалось отменить заказ. Обновите страницу и попробуйте снова';
+                error.hidden = false;
+            }
+        },
+        complete: function() {
+            form.dataset.submitting = 'false';
+            button.disabled = false;
         }
     });
-    }
 }
 
 // url, block, stage, csrf, clicked_block, order_id, order_idn, decrement_id
@@ -131,12 +172,13 @@ function provide_cancel_order(url, csrf, o_id, decrement_id){
 function problem_order(url, block, stage, csrf, clicked_block_id, order_id, order_idn, decrement_id){
     document.getElementById("problem_orderModalLabel").innerHTML = `Вы хотите указать проблему в заказе номер ${order_idn}!`
     document.getElementById("order_problem_block").innerHTML = `<div class="modal-body text-justify">
-          <form method="post" id="problem_order_form" action="${url}"
+          <form method="post" id="problem_order_form" action="${url}" novalidate
             title="Указать проблему заказа № ${order_idn}">
             <input type="hidden" name="csrf_token" value="${csrf}"/>
             <label style="font_size:14:px">Проблема в заказе!</label>
-            <input type="text" minlength="3" maxlength="150" id="problem_order_comment" name="problem_order_comment" class="form-control"
+            <input type="text" minlength="3" maxlength="150" id="problem_order_comment" name="problem_order_comment" class="form-control" aria-describedby="problem_order_error"
                    placeholder="Введите описание проблемы" required>
+            <div id="problem_order_error" class="text-danger small mt-1" aria-live="polite" hidden></div>
           </form>
           <div class="modal-footer">
             <button type="button" class="btn btn-sm btn-secondary" onclick="clear_problem_order()" data-bs-dismiss="modal">Отмена</button>
@@ -148,6 +190,11 @@ function problem_order(url, block, stage, csrf, clicked_block_id, order_id, orde
         event.preventDefault();
         provide_problem_order(url, block, stage, csrf, clicked_block_id, order_id, order_idn, decrement_id);
     });
+    document.getElementById('problem_order_comment').addEventListener('input', function() {
+        this.classList.remove('is-invalid');
+        this.removeAttribute('aria-invalid');
+        document.getElementById('problem_order_error').hidden = true;
+    });
     $('#problem_orderModal').modal('show')
 }
 
@@ -158,7 +205,9 @@ function clear_problem_order(){
 
 function provide_problem_order(url, block, stage, csrf, clicked_block_id, order_id, order_idn, decrement_id){
     const form = document.getElementById('problem_order_form');
-    if(form && form.dataset.submitting !== 'true' && form.reportValidity()){
+    if (!form || form.dataset.submitting === 'true') return;
+    const comment = validate_order_reason('problem_order_comment', 'problem_order_error', 'Напишите описание проблемы');
+    if (comment !== null) {
         form.dataset.submitting = 'true';
         loadingCircle();
         let category = get_current_category();
@@ -169,7 +218,7 @@ function provide_problem_order(url, block, stage, csrf, clicked_block_id, order_
         headers:{"X-CSRFToken": csrf},
         data:{'stage': stage,
               'category': category,
-              'problem_order_comment': document.getElementById('problem_order_comment').value},
+              'problem_order_comment': comment},
         success:function(data)
         {
             // console.log(data);
