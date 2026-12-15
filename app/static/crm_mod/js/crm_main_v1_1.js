@@ -89,7 +89,7 @@ function cancel_order(order_idn, o_id, decrement_id,  url_text, csrf){
                     <button type="button" class="btn btn-sm btn-secondary" onclick="clear_cancel_order()" data-bs-dismiss="modal">Отмена</button>
                     <button class="btn btn-sm bg-danger text-white mt-1" type="button" data-bs-dismiss="modal"
                             onclick="provide_cancel_order('${url_text}', '${csrf}', '${o_id}', '${decrement_id}'); clear_cancel_order();">
-                        Отправить заказ в проблемные</button>
+                        Отправить заказ в отменённые</button>
                 </div>`
 // document.getElementById('problem_order_form').submit()
         $('#cancel_orderModal').modal('show')
