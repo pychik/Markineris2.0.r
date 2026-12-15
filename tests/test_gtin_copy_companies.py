@@ -59,6 +59,15 @@ class CopyCompanyTests(unittest.TestCase):
         db.session.commit.assert_not_called()
         db.session.rollback.assert_called_once()
         self.assertIn('Честный ЗНАК', flash.call_args.kwargs['message'])
+        ns['logger'].warning.assert_called_once()
+        ns['logger'].error.assert_not_called()
+
+        # Unexpected failures must still produce an ERROR.
+        ns['logger'].reset_mock()
+        ns['validate_order_copy_companies'] = Mock(side_effect=RuntimeError('unexpected failure'))
+        self.assertIsNone(ns['common_save_copy_order'](1, NS(), 'Shoes', order))
+        ns['logger'].warning.assert_not_called()
+        ns['logger'].error.assert_called_once()
 
 
 if __name__ == '__main__':

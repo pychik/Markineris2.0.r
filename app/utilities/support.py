@@ -610,12 +610,12 @@ def preprocess_order_common(user: User, form_data_raw: ImmutableMultiDict,
         order_id = updated_order.id
         db.session.commit()
     except SizeTypeException as ste:
-        logger.error(ste)
+        logger.warning(ste)
         # flash(message=str(ste), category='error')
         db.session.rollback()
         return (None,) * 3
     except ArticlesException as ae:
-        logger.error(ae)
+        logger.warning(ae)
         flash(message=str(ae), category='error')
         db.session.rollback()
         return (None,) * 3
@@ -627,7 +627,7 @@ def preprocess_order_common(user: User, form_data_raw: ImmutableMultiDict,
         db.session.rollback()
         raise
     except ValueError as ve:
-        logger.error(ve)
+        logger.warning(ve)
         db.session.rollback()
         return (None,) * 3
     sort_type, sort_order = helper_get_sort_order(sort_type_order=form_dict.get("sort_type_order"))
@@ -679,7 +679,7 @@ def parfum_preprocess_order(user: User, form_dict: dict, o_id: int = None, p_id:
             db.session.commit()
 
         except ArticlesException as ae:
-            logger.error(ae)
+            logger.warning(ae)
             flash(message=str(ae), category='error')
             db.session.rollback()
             return (None,) * 3
@@ -687,7 +687,7 @@ def parfum_preprocess_order(user: User, form_dict: dict, o_id: int = None, p_id:
             db.session.rollback()
             raise
         except ValueError as ve:
-            logger.error(ve)
+            logger.warning(ve)
             flash(message=str(ve), category='error')
             db.session.rollback()
             return (None,) * 3
@@ -731,7 +731,7 @@ def parfum_preprocess_order(user: User, form_dict: dict, o_id: int = None, p_id:
             order_id = updated_order.id
             db.session.commit()
         except ArticlesException as ae:
-            logger.error(ae)
+            logger.warning(ae)
             flash(message=str(ae), category='error')
             db.session.rollback()
             return (None,) * 3
@@ -739,7 +739,7 @@ def parfum_preprocess_order(user: User, form_dict: dict, o_id: int = None, p_id:
             db.session.rollback()
             raise
         except ValueError as ve:
-            logger.error(ve)
+            logger.warning(ve)
             flash(message=str(ve), category='error')
             db.session.rollback()
             return (None,) * 3

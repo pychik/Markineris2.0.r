@@ -85,7 +85,7 @@ def check_article_value(func: Callable) -> Callable:
 
 
 def handle_articles_exception(exception):
-    logger.error(f"Пользователь {current_user.id} попытался загрузить запрещённый артикул: {exception}")
+    logger.warning(f"Пользователь {current_user.id} попытался загрузить запрещённый артикул: {exception}")
 
     # current_user.status = False
     # db.session.commit()

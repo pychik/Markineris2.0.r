@@ -437,6 +437,12 @@ def common_save_copy_order(u_id: int, user: User, category: str, order: Order) -
         db.session.commit()
 
         return new_order_id
+    except ValueError as e:
+        db.session.rollback()
+        message = f"{settings.Messages.ORDER_ADD_ERROR} {e}"
+        flash(message=message, category='error')
+        logger.warning(f"Копирование заказа {getattr(order, 'id', None)} отклонено: {e}")
+        return None
     except Exception as e:
         db.session.rollback()
         message = f"{settings.Messages.ORDER_ADD_ERROR} {e}"
@@ -478,7 +484,7 @@ def save_copy_order_shoes(order_category_list: list[Shoe], new_order: Order) -> 
         append_or_merge_position(new_order.shoes, new_shoes, settings.Shoes.CATEGORY)
         kept_linen_count += 1
     if kept_linen_count == 0:
-        raise Exception("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
+        raise ValueError("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
                         + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else ""))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции согласно новым правилам ЧЗ."
@@ -538,7 +544,7 @@ def save_copy_order_clothes(order_category_list: list[Clothes], new_order: Order
                                                     zip(clothes.sizes_quantities, new_sizes)])
         kept_clothes_count += 1
     if kept_clothes_count == 0:
-        raise Exception("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
+        raise ValueError("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
                         + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else ""))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции согласно новым правилам ЧЗ."
@@ -586,7 +592,7 @@ def save_copy_order_socks(order_category_list: list[Socks], new_order: Order) ->
         kept_socks_count += 1
 
     if kept_socks_count == 0:
-        raise Exception("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
+        raise ValueError("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции: " + ", ".join(incompatible_items), category="warning")
     return new_order
@@ -646,7 +652,7 @@ def save_copy_order_linen(order_category_list: list[Linen], new_order: Order) ->
         append_or_merge_position(new_order.linen, new_linen, settings.Linen.CATEGORY)
         kept_linen_count += 1
     if kept_linen_count == 0:
-        raise Exception("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
+        raise ValueError("Не удалось скопировать ни одной позиции: все позиции не проходят новые правила ЧЗ."
                         + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else ""))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции согласно новым правилам ЧЗ."
@@ -699,7 +705,7 @@ def save_copy_order_parfum(order_category_list: list[Parfum], new_order: Order) 
         kept_parfum_count += 1
 
     if kept_parfum_count == 0:
-        raise Exception(
+        raise ValueError(
             "Не удалось скопировать ни одной позиции парфюма: товарный знак или страна без РД не соответствуют текущим требованиям."
             + (" Подробности: " + ", ".join(incompatible_items) if incompatible_items else "")
         )
@@ -753,7 +759,7 @@ def save_copy_order_cosmetics(order_category_list: list[Cosmetics], new_order: O
         )
         append_or_merge_position(new_order.cosmetics, new_cosmetics, settings.Cosmetics.CATEGORY)
     if not new_order.cosmetics:
-        raise Exception("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
+        raise ValueError("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции: " + ", ".join(incompatible_items), category="warning")
     return new_order
@@ -800,7 +806,7 @@ def save_copy_order_toys(order_category_list: list[Toys], new_order: Order) -> O
         )
         append_or_merge_position(new_order.toys, new_toys, settings.Toys.CATEGORY)
     if not new_order.toys:
-        raise Exception("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
+        raise ValueError("Не удалось скопировать ни одной позиции: " + ", ".join(incompatible_items))
     if incompatible_items:
         flash(message="Из скопированного заказа были удалены позиции: " + ", ".join(incompatible_items), category="warning")
     return new_order
