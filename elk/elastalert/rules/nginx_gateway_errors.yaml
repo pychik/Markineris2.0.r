@@ -1,6 +1,5 @@
-# Правило: устойчивая недоступность gunicorn — 15+ ответов 502/503/504 за 5 минут
-# Порог 15 — фильтрует нормальный рестарт воркеров Gunicorn (max-requests=1000),
-# который даёт 1-3 ошибки за секунду. 15+ означает настоящий продолжительный сбой.
+# Правило: 30+ ответов 502/503/504 за 5 минут.
+# Access.log содержит статус ответа, но не доказывает недоступность Gunicorn.
 name: "Nginx Gateway Errors (502/503/504)"
 type: frequency
 
@@ -24,9 +23,15 @@ alert_text: |
   🟠 <b>Nginx Gateway Errors — Marka Service</b>
 
   За последние 5 минут зафиксировано 30+ ответов 502/503/504.
-  Gunicorn недоступен или перегружен.
+  Источник события — access.log nginx. Ответ мог сформировать nginx или обслуживающий запрос сервис.
 
-  Проверьте: <code>docker ps</code>, <code>docker logs flask_app</code>
-  Kibana → Discover → <code>nginx-*</code>, фильтр: <code>http.response.status_code >= 500</code>
-alert_text_type: alert_text_only
+  <b>Пример запроса:</b> <code>{{ match_data.get('url.original', 'нет данных') | e }}</code>
+  <b>HTTP:</b> <code>{{ match_data.get('http.response.status_code', 'нет данных') | e }}</code>
+  <b>Время UTC:</b> <code>{{ match_data.get('@timestamp', 'нет данных') | e }}</code>
+  <b>Индекс:</b> <code>{{ match_data.get('_index', 'нет данных') | e }}</code>
+
+  Kibana → Discover → <code>nginx-*</code>, фильтр: <code>http.response.status_code: (502 or 503 or 504)</code>
+  Сопоставьте запрос с error.log nginx и логами upstream.
+alert_text_type: alert_text_jinja
+jinja_root_name: match_data
 telegram_parse_mode: html

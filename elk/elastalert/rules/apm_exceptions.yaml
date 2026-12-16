@@ -21,18 +21,17 @@ telegram_bot_token: "${HEALTHCHECK_BOT}"
 telegram_room_id: "${TELEGRAM_ALERTS_GROUP_ID}"
 
 alert_text: |
-  🔴 <b>APM Exception — Marka Service</b>
+  🔴 <b>APM: ошибка приложения</b>
 
-  <b>Culprit:</b> <code>{0}</code>
-  <b>Тип:</b> <code>{1}</code>
-  <b>Сообщение:</b> <code>{2}</code>
-  <b>URL:</b> <code>{3}</code>
+  <b>Сервис:</b> <code>{{ match_data.get('service', {}).get('name', 'нет данных') | e }}</code>
+  <b>Culprit:</b> <code>{{ match_data.get('culprit', 'нет данных') | e }}</code>
+  <b>Тип:</b> <code>{{ (match_data.get('error', {}).get('exception') or [{}])[0].get('type', 'нет данных') | e }}</code>
+  <b>Сообщение:</b> <code>{{ ((match_data.get('error', {}).get('exception') or [{}])[0].get('message') or 'нет данных')[:900] | e }}</code>
+  <b>URL:</b> <code>{{ match_data.get('url', {}).get('original', 'нет данных') | e }}</code>
+  <b>Время UTC:</b> <code>{{ match_data.get('@timestamp', 'нет данных') | e }}</code>
+  <b>Индекс:</b> <code>{{ match_data.get('_index', 'нет данных') | e }}</code>
 
   Kibana APM → Errors для полного traceback.
-alert_text_args:
-  - culprit
-  - error.exception.0.type
-  - error.exception.0.message
-  - url.original
-alert_text_type: alert_text_only
+alert_text_type: alert_text_jinja
+jinja_root_name: match_data
 telegram_parse_mode: html

@@ -1,5 +1,5 @@
 # Правило: 3+ HTTP 500 (Internal Server Error) от nginx за 5 минут
-# Только статус 500 — реальные баги приложения.
+# Ответ 500 требует диагностики; источник причины определяем по логам.
 # 502/503 (gunicorn worker restart, gateway недоступен) — отдельное правило nginx_gateway_errors.yaml
 name: "Nginx 500 Internal Server Errors"
 type: frequency
@@ -24,8 +24,14 @@ alert_text: |
   🔴 <b>Nginx 500 Errors — Marka Service</b>
 
   За последние 5 минут зафиксировано 3+ ответов HTTP 500 (Internal Server Error).
-  Это ошибки приложения — требуют проверки кода.
+  Источник события — access.log nginx. Причину определяйте по логам обслуживающего запрос сервиса.
 
-  Kibana → Discover → <code>flask-app-*</code>, фильтр: <code>log.level: ERROR</code>
-alert_text_type: alert_text_only
+  <b>Пример запроса:</b> <code>{{ match_data.get('url.original', 'нет данных') | e }}</code>
+  <b>HTTP:</b> <code>{{ match_data.get('http.response.status_code', 'нет данных') | e }}</code>
+  <b>Время UTC:</b> <code>{{ match_data.get('@timestamp', 'нет данных') | e }}</code>
+  <b>Индекс:</b> <code>{{ match_data.get('_index', 'нет данных') | e }}</code>
+
+  Kibana → Discover → <code>nginx-*</code>, фильтр: <code>http.response.status_code: 500</code>
+alert_text_type: alert_text_jinja
+jinja_root_name: match_data
 telegram_parse_mode: html
