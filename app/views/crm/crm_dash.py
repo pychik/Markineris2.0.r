@@ -455,6 +455,13 @@ def search_orders_email():
     return search_orders_by_account(current_user)
 
 
+@crm_d.route('/search_orders_inn', methods=['POST'])
+@login_required
+@user_activated
+def search_orders_inn():
+    return search_orders_by_account(current_user, search_type="inn")
+
+
 @crm_d.route('/search_crma_order', methods=['POST'])
 @login_required
 @aus_mod_required

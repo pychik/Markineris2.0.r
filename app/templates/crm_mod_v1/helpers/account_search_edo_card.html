@@ -1,0 +1,28 @@
+{# Стадия ЭДО не имеет отдельной карточки с переходами на досках CRM. #}
+<div class="order orders__item{% if n.is_moderation %} order--moderation{% endif %}{% if n.is_gtin_order %} order--gtin{% endif %}"
+     id="cardCommonBlock_{{ n.id }}" data-order-id="{{ n.id }}">
+    <div class="order__header order__header--grouped">
+        <div class="order__name">{{ n.order_idn }}</div>
+        {% include 'crm_mod_v1/helpers/order_header_icons.html' %}
+    </div>
+    <div class="order__body">
+        <div class="order__info">
+            <div class="order__small-text">
+                <div class="order__num">КС: {{ n.row_count }} КМ: {{ n.pos_count or 0 }}</div>
+                <div class="order__time">{{ n.crm_created_at.strftime('%d.%m.%Y %H:%M') }}</div>
+            </div>
+            <div class="order__icons icons">
+                {% include 'crm_mod_v1/' ~ card_board ~ '/special_alerts.html' %}
+            </div>
+        </div>
+        <div class="order__all">
+            <div class="order__details" data-loaded="0"></div>
+            <div class="order__footer">
+                <div class="order__icons icons">
+                    {% include 'crm_mod_v1/helpers/table_download.html' %}
+                </div>
+            </div>
+            <div class="order__roll">Свернуть</div>
+        </div>
+    </div>
+</div>

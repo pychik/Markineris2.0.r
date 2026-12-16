@@ -699,6 +699,7 @@ function removeOrder(element, o_id, decrement_id) {
         decrement_quantity(decrement_id);
     }
     document.getElementById('OrderSearchResult').innerHTML="";
+    window.CrmAccountSearch?.orderChanged();
 }
 
 function removeTooltip(element){
@@ -890,7 +891,7 @@ function process_attach_file(file_url, link_url, csrf, o_id, order_idn){
             <div class="modal-content">
                 <div class="modal-header ">
                     <h5 class="modal-title " id="attach_file_title">Прикрепите файлы заказа ${order_idn}</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="document.getElementById('blockModalFileLinkAttach').innerHTML='';"
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"
                      aria-label="Закрыть"></button>
                 </div>
                 <div class="modal-body">
@@ -928,12 +929,19 @@ function process_attach_file(file_url, link_url, csrf, o_id, order_idn){
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" 
-                    onclick="document.getElementById('blockModalFileLinkAttach').innerHTML='';">Закрыть</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
                 </div>
             </div>
         </div>
     </div>`
+    const attachModal = document.getElementById('modalFileLink');
+    attachModal.addEventListener('hidden.bs.modal', () => {
+        // Сначала событие должно дойти до обработчика возврата к поиску.
+        queueMicrotask(() => {
+            bootstrap.Modal.getInstance(attachModal)?.dispose();
+            attachModal.remove();
+        });
+    }, {once: true});
     $('#modalFileLink').modal('show');
 }
 
@@ -1004,11 +1012,9 @@ function process_post_attach_file(file_input_id, file_url, csrf, o_id){
                 else{
                     make_message(data.message, 'error');
                 }
-                document.getElementById('blockModalFileLinkAttach').innerHTML='';
                 close_Loading_circle();
             },
             error: function() {
-                document.getElementById('blockModalFileLinkAttach').innerHTML='';
                 close_Loading_circle();
                 make_message('Ошибка CSRF. Обновите страницу и попробуйте снова', 'danger');
             }
@@ -1077,11 +1083,9 @@ function process_post_attach_link(link_input_id, link_url, csrf, o_id){
                 else{
                     make_message(data.message, 'error');
                 }
-                document.getElementById('blockModalFileLinkAttach').innerHTML='';
                 close_Loading_circle();
             },
             error: function() {
-                document.getElementById('blockModalFileLinkAttach').innerHTML='';
                 close_Loading_circle();
                 make_message('Ошибка CSRF. Обновите страницу и попробуйте снова', 'danger');
             }
@@ -1119,11 +1123,9 @@ function process_post_delete_file(url, csrf, o_id){
             else{
                 make_message(data.message, 'error');
             }
-            document.getElementById('blockModalFileLinkAttach').innerHTML='';
             close_Loading_circle();
         },
         error: function() {
-            document.getElementById('blockModalFileLinkAttach').innerHTML='';
             close_Loading_circle();
             make_message('Ошибка CSRF. Обновите страницу и попробуйте снова', 'danger');
         }

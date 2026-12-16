@@ -333,6 +333,9 @@ border-style:solid;
   align-items: start;
   gap: 16px;
 }
+.crm-account-orders-grid > .orders__list {
+  display: contents;
+}
 .crm-account-orders-grid .order {
   width: 100%;
   min-width: 0;
