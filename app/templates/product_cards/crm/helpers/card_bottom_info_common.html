@@ -34,7 +34,11 @@
        data-bs-html="true"
        data-bs-placement="right"
        data-bs-title="{{ c.crm_stage_tooltip }}">
-    {{ c.created_at | time_since_top }}
+    {% if c.sent_at %}
+      {{ c.sent_at | time_since_top }}
+    {% else %}
+      Дата отправки не указана
+    {% endif %}
   </div>
 
 </div>

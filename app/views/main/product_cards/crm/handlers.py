@@ -910,7 +910,7 @@ def h_transfer_sent_to_in_progress():
         for card in cards:
             card.status = ModerationStatus.IN_PROGRESS
             card.manager_id = current_user.id
-            card.sent_at = dt
+            card.taken_at = dt
             card.card_log = h_append_card_log(
                 card.card_log,
                 f"\n{dt_str} карточка переведена в обработку массовым переносом оператором {current_user.login_name};"
