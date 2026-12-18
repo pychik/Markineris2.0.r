@@ -1,4 +1,5 @@
 """Children's sock size grids, validation and export formatting."""
+from utilities.children_gender import children_gender_error
 from utilities.exceptions import SizeTypeException
 import re
 
@@ -75,6 +76,9 @@ def validate_adult_socks_size(value: str, size_type: str) -> None:
 
 def validate_socks_sizes(sizes: list, is_children: bool, gender: str) -> None:
     """Keep adult and child grids separate, including requests bypassing the UI."""
+    error = children_gender_error(is_children, gender)
+    if error:
+        raise SizeTypeException(error)
     if gender == 'Детск.' and not is_children:
         raise SizeTypeException('Для пола «Детск.» включите «Детский товар».')
     for size, _quantity, size_type in sizes:

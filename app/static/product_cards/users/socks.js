@@ -21,11 +21,7 @@ function socksClearSelectedSizes() {
 
 function socksChildrenChanged() {
     if (document.getElementById('is_children')?.disabled) return;
-    if (socksChildrenSelected()) {
-        $('#gender').val('Без указания пола').trigger('change.select2');
-    } else if (document.getElementById('gender')?.value === 'Детск.') {
-        $('#gender').val('').trigger('change.select2');
-    }
+    syncChildrenGender();
     socksSyncChildrenSwitch();
     socksClearSelectedSizes();
 }
@@ -34,10 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
     socksSyncChildrenSwitch();
     $('#gender').on('change.socksChildren', function () {
         if (document.getElementById('is_children')?.disabled) return;
-        if (this.value === 'Детск.') {
-            document.getElementById('is_children').checked = true;
-            $(this).val('Без указания пола').trigger('change.select2');
-        }
+        syncChildrenGender();
         socksSyncChildrenSwitch();
         socksClearSelectedSizes();
     });
@@ -74,6 +67,7 @@ function socks_clear_pos() {
     $('#customColor').val("");
     $('#is_children').prop('checked', false);
     socksSyncChildrenSwitch();
+    syncChildrenGender();
     $('#gender').val('').trigger("change");
     $('#multi_content').val('').trigger("change");
     $('#country').val('').trigger("change");

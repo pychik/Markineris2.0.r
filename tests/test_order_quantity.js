@@ -68,18 +68,33 @@ for (const [category, fn, total] of [['shoes', 'shoes_edit_size', 'setShoes'], [
 }
 // Clothing modal must carry raw invalid counts to the guard, never truncate them.
 {
+    const messages = [];
     const card = {innerHTML: '', querySelectorAll: () => []};
-    const input = {value: '37.42', getAttribute: key => key === 'id' ? 'size_L' : 'МЕЖДУНАРОДНЫЙ'};
-    const context = setup({special_clothes_sizes: [], document: {getElementById: () => card, querySelectorAll: () => [input]}, setClothes() {}});
+    const input = {value: '37.42', getAttribute: key => ({id: 'size_L', 'data-size': 'L', 'data-size-type': 'МЕЖДУНАРОДНЫЙ'}[key])};
+    const context = setup({special_clothes_sizes: [], clothes_types_sizes_dict: {},
+        make_message: message => messages.push(message),
+        document: {getElementById: () => card, querySelectorAll: () => [input]}, setClothes() {}});
+    loadFunction(context, 'clothes', 'clothesSizeKey');
     loadFunction(context, 'clothes', 'updateSizesQuantityBlock');
     context.updateSizesQuantityBlock();
     assert.match(card.innerHTML, /name="quantity" value="37\.42"/);
+    const form = {querySelectorAll: () => [{name: 'quantity', type: 'hidden',
+        value: card.innerHTML.match(/name="quantity" value="([^"]+)"/)[1]}]};
+    assert.equal(context.window.OrderQuantity.validateForm(form), false);
+    assert.match(messages[0], /Укажите целое количество/);
+    // Correcting the amount must make the same form valid again.
+    input.value = '2';
+    card.innerHTML = '';
+    context.updateSizesQuantityBlock();
+    assert.equal(context.window.OrderQuantity.validateForm(form), true);
+    assert.equal(messages.length, 1);
 }
 // Free clothing size and length/width entry must reject decimal counts before adding a row.
 for (const fn of ['subcategory_size_add', 'addLengthWidthClothesSize']) {
     const fields = {};
     const context = setup({clothes_types_sizes_dict: {}, document: {getElementById: id => fields[id] ||= {value: id.includes('Quantity') ? '37.42' : '50', textContent: '', addEventListener() {}}}});
     if (fn === 'addLengthWidthClothesSize') loadFunction(context, 'clothes', 'clothesAccordionId');
+    if (fn === 'subcategory_size_add') loadFunction(context, 'clothes', 'glovesNumericSizeRange');
     loadFunction(context, 'clothes', fn);
     context[fn]('TEST');
     assert.match(fields[fn === 'subcategory_size_add' ? 'subcategorySizeErrorTEST' : 'lengthWidthErrorTEST'].textContent, /количество/);

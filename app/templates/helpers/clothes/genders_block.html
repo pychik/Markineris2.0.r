@@ -1,12 +1,13 @@
 <div class="form-group">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
     <label class="control-label mb-0" for="gender">Пол</label>
-    <div class="form-check form-switch mb-0">
+    <div class="form-check form-switch mb-0" id="children_mode_control">
       <input class="form-check-input{% if copied_order and copied_order.is_children %} bg-warning border-warning{% endif %}"
              type="checkbox" role="switch" id="is_children" name="is_children" value="yes"
+             data-children-subcategory="{{ subcategory if subcategory and subcategory != 'None' else 'common' }}"
              data-bs-toggle="tooltip" data-bs-placement="top"
              title="Укажите, если это детская одежда"
-             onchange="this.classList.toggle('bg-warning', this.checked); this.classList.toggle('border-warning', this.checked)"
+             onchange="clothesChildrenChanged()"
              {% if copied_order and copied_order.is_children %}checked{% endif %}>
       <label class="form-check-label fw-bold text-secondary" for="is_children">Детская одежда</label>
     </div>
@@ -30,3 +31,5 @@
 
   </select>
 </div>
+
+<script src="{{ url_for('static', filename='main_v2/js/children_gender.js') }}"></script>

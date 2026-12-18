@@ -7,6 +7,7 @@ function clothes_check_sizes_quantity_valid() {
 
 function clothes_clear_pos() {
     $('#is_children').prop('checked', false).removeClass('bg-warning border-warning');
+    syncChildrenGender();
     window.__silenceReset = true;
     $('#article').val("");
     $('#trademark').val("");
@@ -813,7 +814,7 @@ function get_genders(url, csrf, subcategory, preferGender) {
 
     // если уже подгружали для этого типа — всё равно попробуем применить preferGender (если пришёл)
     const loadedFor = genderEl.getAttribute('data-loaded-for-type');
-    if (loadedFor === cl_type && genderEl.options.length > 1 && !genderEl.disabled) {
+    if (loadedFor === cl_type && genderEl.options.length > 1 && (!genderEl.disabled || document.getElementById('is_children')?.checked)) {
         if (preferGender) {
             applyPreferredGender(preferGender);
         }
@@ -880,6 +881,10 @@ function applyPreferredGender(preferGender, options) {
         ? options.includes(wanted)
         : Array.from(genderEl.options).some(o => o.value === wanted);
 
+    if (document.getElementById('is_children')?.checked && !childrenModeUnavailable()) {
+        syncChildrenGender();
+        return;
+    }
     if (!exists) return;
 
     window.__gender_autofill = true;   // ✅ start
@@ -927,6 +932,8 @@ function fillGenderSelect(genders, { keepValue = true, enabled = true, placehold
 
     // (де)активируем
     select.disabled = !enabled;
+
+    syncChildrenGender();
 
     // если есть UI-плагины
     if (window.$) {

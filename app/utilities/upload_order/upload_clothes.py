@@ -1,3 +1,4 @@
+from utilities.children_gender import parse_children_flag, children_mode_unavailable, children_gender_error
 from copy import copy
 from flask_login import current_user
 from datetime import datetime
@@ -322,6 +323,10 @@ class UploadClothes(UploadCategory):
 
         self.data_row_indexes = list(process_df.index)
         res_list = list(process_df.values.tolist())
+        children_column = next((column for column in self.df.columns
+                                if str(column).strip() == 'Детская одежда'), None)
+        for index, row in zip(self.data_row_indexes, res_list):
+            row.append(str(self.df.loc[index, children_column]) if children_column is not None else '')
         if len(res_list) > settings.ORDER_LIMIT_ARTICLES:
             return (settings.ORDER_LIMIT_ARTICLES, len(res_list),), None
 
@@ -340,6 +345,19 @@ class UploadClothes(UploadCategory):
             for data_group in order_list:
                 # print(data_group)
                 cl_type = data_group[2].strip().upper()
+                children_error = None
+                if len(data_group) == 14:
+                    data_group.append('')
+                try:
+                    child = parse_children_flag(data_group[14])
+                    data_group[14] = 'yes' if child else 'no'
+                    if child and children_mode_unavailable(cl_type, subcategory):
+                        raise ValueError(children_gender_error(child, data_group[4],
+                                                              clothes_type=cl_type, subcategory=subcategory))
+                    if child:
+                        data_group[4] = 'Без указания пола'
+                except ValueError as exc:
+                    children_error = f"{val_error_start(row_num=row_num, col='S')} {exc}"
                 gender = data_group[4].strip()
                 size_type = data_group[5].strip().upper()
                 size_value = data_group[6].strip().upper()
@@ -389,7 +407,7 @@ class UploadClothes(UploadCategory):
                                                                     row_num=row_num, order_list=order_list,
                                                                     cols=('O', 'P', 'Q',))
                 # print(rd_general_error)
-                error_tuple = (trademark_error, article_error, type_error, color_error, size_type_error, size_error,
+                error_tuple = (trademark_error, article_error, type_error, color_error, size_type_error, size_error, children_error,
                                content_error, tnved_error, gender_error, quantity_error, country_error,
                                rd_general_error, rd_type_error, rd_name_error, rd_date_error )
                 for e in error_tuple:

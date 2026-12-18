@@ -1,3 +1,4 @@
+from utilities.children_gender import children_gender_error
 from datetime import datetime
 from sqlalchemy import func, distinct
 from sqlalchemy.inspection import inspect
@@ -202,6 +203,15 @@ def validate_pc_order_items_ready_for_process(category: str, items: list) -> lis
     errors = []
     for item in items:
         label = _pc_order_item_label(item)
+        if category in (settings.Clothes.CATEGORY, settings.Socks.CATEGORY):
+            error = children_gender_error(
+                bool(getattr(item, "is_children", False)), item.gender,
+                clothes_type=item.type if category == settings.Clothes.CATEGORY else None,
+                subcategory=getattr(item, "subcategory", None),
+            )
+            if error:
+                errors.append(f"Позиция {label}: {error}")
+
         if not getattr(item, "fast_order_company_id", None):
             errors.append(f"Позиция {label} без компании обработки.")
             continue
