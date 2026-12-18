@@ -10,6 +10,8 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import Mock, patch
 
+from app.utilities.children_gender import children_gender_error
+
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, create_engine, select
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker, lazyload, selectinload
 
@@ -203,6 +205,7 @@ class GtinOrderTests(unittest.TestCase):
             return NS(**fields)
         validate_socks_sizes = Mock()
         context = dict(Order=Order, settings=settings, datetime=datetime,
+                       children_gender_error=children_gender_error,
                        normalize_article_placeholder=lambda value: value,
                        normalize_clothes_type_for_subcategory=lambda value, category: value,
                        process_input_str=lambda value: value, rd_name_clean=lambda value: value,
@@ -413,6 +416,7 @@ class GtinOrderTests(unittest.TestCase):
                                validate_and_normalize_company_fields=lambda *args: (True, dict(company_type=args[0], company_name=args[1], company_idn=args[2]), ''),
                                ExceptionDataUsers=NS(get_company_idns=lambda: []),
                                check_order_pos=lambda **kwargs: True,
+                               check_order_children_gender=lambda *args: True,
                                get_rows_marks=lambda **kwargs: (3, 6),
                                ValidatorProcessor=NS(validate_aggr_order_completeness=lambda **kwargs: True),
                                helper_check_uoabm=lambda **kwargs: (1, 0, False, ''),

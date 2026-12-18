@@ -1,3 +1,4 @@
+from utilities.children_gender import children_gender_error
 import time
 import functools
 from copy import deepcopy
@@ -676,6 +677,15 @@ def validate_card_form(category_process: str, subcategory: str, form_data: Immut
             raise ValueError(content_error)
 
     # 3. TНВЭД
+    if category_process in (settings.Clothes.CATEGORY_PROCESS, settings.Socks.CATEGORY_PROCESS):
+        error = children_gender_error(
+            form_data.get("is_children") == "yes", form_data.get("gender"),
+            clothes_type=form_data.get("type") if category_process == settings.Clothes.CATEGORY_PROCESS else None,
+            subcategory=subcategory,
+        )
+        if error:
+            raise ValueError(error)
+
     if ValidatorProcessor.check_tnveds(
             category=category_title,
             subcategory=subcategory,
@@ -1119,6 +1129,10 @@ def save_clothes_card(
     """
     sizes_quantities: [(size, quantity, size_type), ...]
     """
+    error = children_gender_error(form_dict.get("is_children") == "yes", form_dict.get("gender"),
+                                  clothes_type=form_dict.get("type"), subcategory=subcategory)
+    if error:
+        raise SizeTypeException(error)
     rd_date = form_dict.get("_rd_date_obj")
     rd_date_to = form_dict.get("_rd_date_to_obj")
 

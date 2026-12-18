@@ -50,7 +50,15 @@ for (const file of ['main_v2/js/categories/socks.js', 'product_cards/users/socks
         },
         trigger() { return this; }, modal() {}, on(event, callback) { callbacks[event] = callback; return this; },
     });
+    // Run the same shared switch rule used by the templates.
+    gender.options = ['Унисекс', 'Без указания пола'].map(value => ({value}));
+    gender.after = hidden => { elements[hidden.id] = hidden; };
+    context.window = context;
+    context.document.createElement = () => ({remove() { delete elements[this.id]; }});
+    const listeners = [];
+    context.document.addEventListener = (event, callback) => { listeners.push(callback); callbacks[event] = callback; };
     vm.createContext(context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../app/static/main_v2/js/children_gender.js'), 'utf8'), context);
     const preamble = source.slice(0, source.indexOf('function socks_check_sizes_quantity_valid'));
     vm.runInContext(preamble, context);
     function loadFunction(name) {
@@ -70,6 +78,8 @@ for (const file of ['main_v2/js/categories/socks.js', 'product_cards/users/socks
     toggle.checked = true;
     context.socksChildrenChanged();
     assert.equal(gender.value, 'Без указания пола');
+    assert.equal(gender.disabled, true);
+    assert.equal(elements.children_gender_value.value, 'Без указания пола');
     assert.equal(sizes.innerHTML, '');
     assert.equal(savedPositions.innerHTML, 'existing adult and child order rows');
     assert.equal(messages.length, 1);
@@ -87,6 +97,8 @@ for (const file of ['main_v2/js/categories/socks.js', 'product_cards/users/socks
 
     toggle.checked = false;
     context.socksChildrenChanged();
+    assert.equal(gender.disabled, false);
+    assert.equal(elements.children_gender_value, undefined);
     context.chooseSizeSocks();
     assert.match(modal.innerHTML, /data-size-value="S"/);
     assert.match(modal.innerHTML, /ДЛИНА СТОПЫ/);
@@ -150,6 +162,8 @@ for (const file of ['main_v2/js/categories/socks.js', 'product_cards/users/socks
     callbacks['change.socksChildren'].call(gender);
     assert.equal(toggle.checked, true);
     assert.equal(gender.value, 'Без указания пола');
+    assert.equal(gender.disabled, true);
+    assert.equal(elements.children_gender_value.value, 'Без указания пола');
 
     toggle.disabled = true;
     sizes.innerHTML = 'frozen child sizes';
