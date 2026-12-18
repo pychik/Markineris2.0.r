@@ -50,8 +50,11 @@ def catalogs(key):
             ('types', 'colors', 'genders', 'size_types', 'countries', 'rd'), 'FGHINO', columns)]
         if key == 'socks':
             fields.append(('children', 'S', 'G'))
+        else:
+            fields.append(('children', 'S', 'J'))
     return TemplateCatalogs(
-        tuple(Reference(name, name, tuple(columns), ref, ('Новое значение', 'Второе значение'))
+        tuple(Reference(name, name, tuple(columns), ref,
+                        ('Да', 'Нет') if name == 'children' else ('Новое значение', 'Второе значение'))
               for name, columns, ref in fields),
         (('Новый вид', 'Жен.', '0123456789', 'Описание'),),
     )
@@ -212,8 +215,76 @@ class GeneratedExcelTests(unittest.TestCase):
                 self.assertEqual(rows[1][0], '1608:3')
                 self.assertEqual(uploader.data_row_indexes, [5, 1606])
                 self.assertEqual(uploader.df.loc[1606, 'Вес в граммах'], f'1608:{next(c.column for c in sheet[1] if c.value == "Вес в граммах")}')
-                if key == 'socks':
+                if key in ('clothes', 'underwear', 'swimming_accessories', 'hats', 'gloves', 'shawls', 'socks'):
                     self.assertEqual(rows[1][-1], '1608:19')
+
+    def test_generated_clothes_reach_real_children_validation_and_keep_weight_column(self):
+        from utilities.children_gender import (
+            CHILDREN_MODE_UNAVAILABLE_TYPES, children_gender_error, children_mode_unavailable,
+            parse_children_flag,
+        )
+        source = ast.parse((ROOT / 'app/utilities/upload_order/upload_clothes.py').read_text())
+        namespace = dict(
+            settings=SimpleNamespace(ORDER_LIMIT_UPLOAD_ARTICLES=1700, ORDER_LIMIT_ARTICLES=1600,
+                                     Clothes=SimpleNamespace(UPLOAD_STANDART_ROW=7),
+                                     RZ_GENDERS_RD_LIST=('Детские', 'Мальчик', 'Девочка', 'Детск.')),
+            current_user=SimpleNamespace(role='manager', id=3, admin_parent_id=None), copy=copy,
+            parse_children_flag=parse_children_flag, children_gender_error=children_gender_error,
+            children_mode_unavailable=children_mode_unavailable,
+            val_error_start=lambda **kwargs: f"строка {kwargs['row_num']}, колонка {kwargs.get('col', '')}",
+        )
+        for name in ('get_article_info_standart', 'full_validate_standart'):
+            node = next(n for n in ast.walk(source) if isinstance(n, ast.FunctionDef) and n.name == name)
+            node.decorator_list = []
+            exec(compile(ast.Module(body=[node], type_ignores=[]), '<clothes importer>', 'exec'), namespace)
+        # Other field rules are independent of this integration check. Keep the
+        # real flag parsing, gender normalization and unavailable-type rejection.
+        validator = SimpleNamespace(**{name: lambda **kwargs: None for name in (
+            'check_rows_cols', '_trademark', '_article', '_type', '_color', '_gender', '_size_type',
+            '_size', '_content', '_tnved', '_quantity', '_country')},
+            _rd_general=lambda **kwargs: (None,) * 4)
+        validator.full_validate_standart = lambda order_list, subcategory: namespace['full_validate_standart'](
+            validator, order_list, subcategory)
+        namespace['UploadClothes'] = SimpleNamespace(ValidateStandart=lambda: validator)
+
+        def read(book, key):
+            stream = BytesIO()
+            book.save(stream)
+            stream.seek(0)
+            uploader = SimpleNamespace(df=pd.read_excel(stream, sheet_name='Данные'),
+                                       subcategory='common' if key == 'clothes' else key)
+            rows, errors = namespace['get_article_info_standart'](uploader)
+            self.assertEqual(uploader.df.loc[5, 'Вес в граммах'], 250)
+            return rows, errors
+
+        for key in ('clothes', 'underwear', 'swimming_accessories', 'hats', 'gloves', 'shawls'):
+            with self.subTest(template=key):
+                book = load_workbook(BytesIO(self.files[key]))
+                data = book['Данные']
+                self.assertEqual(data['S1'].value, 'Детская одежда')
+                self.assertEqual(data['R1'].value, 'Вес в граммах')
+                self.assertEqual(data['S1608'].fill.fgColor.rgb[-6:], INPUT_COLOR)
+                data['F7'], data['H7'], data['R7'], data['S7'] = 'ФУТБОЛКА', 'Муж.', 250, 'Да'
+                data['F8'], data['H8'], data['S8'] = 'ФУТБОЛКА', 'Муж.', 'Нет'
+                rows, errors = read(book, key)
+                self.assertEqual(errors, [])
+                self.assertEqual((rows[0][4], rows[0][14]), ('Без указания пола', 'yes'))
+                self.assertEqual((rows[1][4], rows[1][14]), ('Муж.', 'no'))
+                for kind in CHILDREN_MODE_UNAVAILABLE_TYPES.get('common' if key == 'clothes' else key, ()):
+                    data['F7'] = kind
+                    rows, errors = read(book, key)
+                    self.assertIn('колонка S', errors[0])
+                    self.assertIn('детский режим недоступен', errors[0])
+                    self.assertEqual(rows[0][4], 'Муж.')
+                data['F7'], data['S7'] = 'ФУТБОЛКА', 'неверный флаг'
+                _, errors = read(book, key)
+                self.assertIn('колонка S', errors[0])
+                # Previously downloaded templates without S retain the adult mode.
+                data.delete_cols(19)
+                rows, errors = read(book, key)
+                self.assertEqual(errors, [])
+                self.assertEqual((rows[0][4], rows[0][14]), ('Муж.', 'no'))
+                book.close()
 
     def test_unrelated_downloads_do_not_load_catalogs_and_unknown_keys_fail(self):
         for filename in ('Инструкция_загрузка_excel_заказа.docx', '../одежда_по каждому размеру.xlsx',
@@ -259,7 +330,7 @@ class GeneratedExcelTests(unittest.TestCase):
 
 class CatalogAdapterTests(unittest.TestCase):
     def test_adapters_use_current_catalogs_and_keep_category_specific_rules(self):
-        clothes = SimpleNamespace(GENDERS=('Жен.', 'Муж.', 'Унисекс'),
+        clothes = SimpleNamespace(GENDERS=('Жен.', 'Муж.', 'Унисекс', 'Без указания пола'),
                                   CLOTHES_SIZE_TYPES=['РОССИЯ', 'МЕЖДУНАРОДНЫЙ', 'РОСТ'],
                                   ROST_SIZE_TYPE='РОСТ', PALM_CIRCUMFERENCE_SIZE_TYPE='ОБХВАТ ЛАДОНИ',
                                   LENGTH_WIDTH_SIZE_TYPE='ДЛИНА-ШИРИНА')
@@ -299,6 +370,8 @@ class CatalogAdapterTests(unittest.TestCase):
                     if key in ('clothes', 'underwear'):
                         self.assertEqual(refs['types'], ('НОВЫЙ ВИД',))
                         self.assertEqual(result.tnved_rows, (('НОВЫЙ ВИД', 'Жен.', '0123456789', 'Новое описание'),))
+                    if key in ('clothes', 'underwear', 'swimming_accessories', 'hats', 'gloves', 'shawls', 'socks'):
+                        self.assertEqual(refs['children'], ('Да', 'Нет'))
                     if key in ('hats', 'gloves', 'shawls'):
                         self.assertNotIn('РОСТ', refs['size_types'])
                     if key == 'gloves':
@@ -312,6 +385,7 @@ class CatalogAdapterTests(unittest.TestCase):
                         self.assertEqual((examples['F7'], examples['F8']), ('НОСКИ', 'ГИДРОНОСКИ'))
                         self.assertEqual((examples['L7'], examples['L8']), ('6115950000', '6115969900'))
                         self.assertEqual(examples['J7'], '18')
+                        self.assertEqual(examples['H7'], 'Без указания пола')
                     if key == 'parfum':
                         examples = dict(result.example_updates)
                         self.assertEqual((examples['H7'], examples['H8']), ('ДУХИ', 'ДУШИСТАЯ ВОДА'))

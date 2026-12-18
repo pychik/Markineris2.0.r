@@ -1,3 +1,4 @@
+from utilities.children_gender import children_gender_error
 from datetime import datetime
 from functools import wraps
 import re
@@ -69,6 +70,10 @@ def save_shoes(order: Order, form_dict: dict, sizes_quantities: list) -> Order:
 
 
 def save_clothes(order: Order, form_dict: dict, sizes_quantities: list, subcategory: str = None) -> Order:
+    error = children_gender_error(form_dict.get("is_children") == "yes", form_dict.get("gender"),
+                                  clothes_type=form_dict.get("type"), subcategory=subcategory)
+    if error:
+        raise SizeTypeException(error)
     rd_date = datetime.strptime(form_dict.get("rd_date"), '%d.%m.%Y').date() if form_dict.get("rd_date") else None
     article = normalize_article_placeholder(form_dict.get("article"))
     # Browser form submissions encode textarea line breaks as CRLF.

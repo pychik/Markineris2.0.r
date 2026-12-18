@@ -79,7 +79,7 @@ def get_template_catalogs(key: str) -> TemplateCatalogs:
     if key == 'socks':
         socks_code = settings.Socks.SOCKS_TNVED_DICT['НОСКИ'][0][0]
         hydro_code = settings.Socks.SOCKS_TNVED_DICT['ГИДРОНОСКИ'][0][0]
-        examples.extend((('F7', 'НОСКИ'), ('J7', '18'), ('L7', socks_code), ('S7', 'Да'),
+        examples.extend((('F7', 'НОСКИ'), ('H7', 'Без указания пола'), ('J7', '18'), ('L7', socks_code), ('S7', 'Да'),
                          ('F8', 'ГИДРОНОСКИ'), ('J8', '25'), ('L8', hydro_code), ('S8', 'Нет')))
     elif key == 'parfum':
         types = next(reference.values for reference in references if reference.key == 'types')
@@ -130,4 +130,6 @@ def _clothes_catalogs(key, colors, countries, rd_types):
     ]
     if key == 'socks':
         references.append(_reference('children', 'Детский товар', ('S',), 'G', ('Да', 'Нет')))
+    else:
+        references.append(_reference('children', 'Детская одежда', ('S',), 'J', ('Да', 'Нет')))
     return references, tnved

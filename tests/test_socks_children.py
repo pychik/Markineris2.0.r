@@ -59,7 +59,7 @@ class SocksChildrenTests(unittest.TestCase):
         for age, kind in expected:
             with self.subTest(age=age):
                 self.assertEqual(self.get_type(age, kind), kind)
-                validate_socks_sizes([(age, 2, kind)], True, 'Унисекс')
+                validate_socks_sizes([(age, 2, kind)], True, 'Без указания пола')
                 exported = f'{age} years' if kind == 'years' else age
                 self.assertEqual(socks_size_for_export(age, kind), (exported, 'МЕЖДУНАРОДНЫЙ'))
                 self.assertEqual(socks_size_for_export(age, kind, True), (exported, 'МЕЖДУНАРОДНЫЙ'))
@@ -96,7 +96,7 @@ class SocksChildrenTests(unittest.TestCase):
         for size, kind, child, gender in [
             ('0-3', 'month', False, 'Жен.'), ('1,5', 'years', False, 'Унисекс'),
             ('12', 'МЕЖДУНАРОДНЫЙ', False, 'Муж.'), ('12', 'РОССИЯ', False, 'Муж.'),
-            ('XL', 'МЕЖДУНАРОДНЫЙ', True, 'Муж.'), ('25', 'РОССИЯ', True, 'Унисекс'),
+            ('XL', 'МЕЖДУНАРОДНЫЙ', True, 'Без указания пола'), ('25', 'РОССИЯ', True, 'Без указания пола'),
             ('0-3', 'years', True, 'Детск.'), ('2-3', 'month', True, 'Детск.'),
             ('25', 'РОССИЯ', False, 'Детск.'),
             ('15', 'years', True, 'Без указания пола'), ('4-6', 'years', True, 'Без указания пола'),
@@ -107,7 +107,7 @@ class SocksChildrenTests(unittest.TestCase):
                     validate_socks_sizes([(size, 1, kind)], child, gender)
         for size, kind in [('25', 'РОССИЯ'), ('S', 'МЕЖДУНАРОДНЫЙ'), ('ONE SIZE', 'МЕЖДУНАРОДНЫЙ')]:
             validate_socks_sizes([(size, 1, kind)], False, 'Жен.')
-        validate_socks_sizes([('ONE SIZE', 1, 'МЕЖДУНАРОДНЫЙ'), ('12', 1, 'РОССИЯ')], True, 'Муж.')
+        validate_socks_sizes([('ONE SIZE', 1, 'МЕЖДУНАРОДНЫЙ'), ('12', 1, 'РОССИЯ')], True, 'Без указания пола')
 
     def test_adult_size_validation_keeps_catalog_and_custom_sizes(self):
         for gender in ['Жен.', 'Муж.', 'Унисекс', 'Без указания пола']:
@@ -210,7 +210,7 @@ class SocksChildrenTests(unittest.TestCase):
                   normalize_socks_size=normalize_socks_size, get_socks_size_type=self.get_type,
                   validate_socks_sizes=validate_socks_sizes)
         parse = load_node('app/views/main/product_cards/support.py', 'parse_sizes_for_category', ns)
-        form = MultiDict([('gender', 'Унисекс'), ('is_children', 'yes'),
+        form = MultiDict([('gender', 'Без указания пола'), ('is_children', 'yes'),
                           ('size', '1.5'), ('size_type', 'years'), ('quantity', '2')])
         self.assertEqual(parse('socks', form), [('1,5', '2', 'years')])
         del form['is_children']
@@ -231,6 +231,7 @@ class SocksChildrenTests(unittest.TestCase):
                   sizes_quantities=[NS(size='31-33', size_type=FOOT_LENGTH_SIZE_TYPE, quantity=1)])
         self.assertFalse(check(item))
         item.is_children = True
+        item.gender = 'Без указания пола'
         self.assertIn('только для взрослых', check(item))
         country_error = 'Ошибка страны'
         self.assertTrue(check(item).startswith('Ошибка страны; '))
@@ -269,7 +270,7 @@ class SocksChildrenTests(unittest.TestCase):
                   normalize_length_width_size_type=lambda kind: kind)
         save = load_node('app/utilities/saving_uts.py', 'save_socks', ns)
         clone = load_node('app/utilities/saving_uts.py', 'save_copy_order_socks', ns)
-        form = {'is_children': 'yes', 'gender': 'Унисекс', 'article': 'A1', 'trademark': 'Бренд',
+        form = {'is_children': 'yes', 'gender': 'Без указания пола', 'article': 'A1', 'trademark': 'Бренд',
                 'weight_grams': 100, 'content': 'Хлопок', 'color': 'БЕЛЫЙ', 'type': 'НОСКИ'}
         order = NS(socks=[])
         save(order, form, [('1.5', '3', 'years')])

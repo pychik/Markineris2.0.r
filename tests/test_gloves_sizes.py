@@ -1,4 +1,5 @@
 """Glove size validation and copying, without a database connection."""
+from app.utilities.children_gender import children_gender_error
 import ast
 import re
 import unittest
@@ -70,6 +71,7 @@ class GlovesSizesTests(unittest.TestCase):
             _check_country_by_rd=lambda item: None,
             _append_err=lambda base, err: base,
         )
+        self.ns['children_gender_error'] = children_gender_error
         return load_function('app/utilities/helpers/helpers_checks.py', '_check_clothes_compatibility', self.ns)
 
     def position(self, article, sizes):

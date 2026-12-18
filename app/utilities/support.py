@@ -1,3 +1,4 @@
+from utilities.children_gender import children_gender_error
 from utilities.transaction_history import append_event, lock_transaction
 import calendar
 import dataclasses
@@ -327,6 +328,20 @@ def orders_list_common(category: str, user: User, new: bool = False, o_id: int =
     return olc
 
 
+def check_order_children_gender(category: str, order: Order) -> bool:
+    if category in (settings.Clothes.CATEGORY, settings.Socks.CATEGORY):
+        for item in getattr(order, settings.CATEGORIES_DICT[category]):
+            error = children_gender_error(
+                bool(getattr(item, "is_children", False)), item.gender,
+                clothes_type=item.type if category == settings.Clothes.CATEGORY else None,
+                subcategory=getattr(item, "subcategory", None),
+            )
+            if error:
+                flash(message=f"Позиция {item.article or item.type}: {error}", category='error')
+                return False
+    return True
+
+
 def check_order_pos(category: str, order: Order) -> Optional[int]:
     if not order:
         flash(message=f"Ошибка выполнения обработки. Заказ не найден", category='error')
@@ -421,6 +436,14 @@ def preprocess_order_category(o_id: int, p_id: int, category: str) -> Union[Resp
             form_data_raw, settings.CATEGORIES_DICT[category],
             is_kpb=category == settings.Linen.CATEGORY and is_linen_kpb_type(form_data_raw.get('type')),
         )
+        if category in (settings.Clothes.CATEGORY, settings.Socks.CATEGORY):
+            error = children_gender_error(
+                form_data_raw.get("is_children") == "yes", form_data_raw.get("gender"),
+                clothes_type=form_data_raw.get("type") if category == settings.Clothes.CATEGORY else None,
+                subcategory=subcategory,
+            )
+            if error:
+                raise ValueError(error)
     except ValueError as exc:
         if o_id and not p_id:
             return jsonify(status='error', message=str(exc))
@@ -2115,6 +2138,9 @@ def helper_process_category_order(user: User, order: Order, category: str, order
     company_idn = order.company_idn
     if company_idn in ExceptionDataUsers.get_company_idns():
         flash(message=settings.ExceptionOrders.COMPANY_IDN_ERROR.format(company_idn=company_idn), category='error')
+        return redirect(url_for(f'{_category_name}.index', o_id=o_id, **redirect_kwargs))
+
+    if not check_order_children_gender(category, order):
         return redirect(url_for(f'{_category_name}.index', o_id=o_id, **redirect_kwargs))
 
     _, order_mark_count = get_rows_marks(o_id=o_id, category=category)

@@ -1,3 +1,4 @@
+from utilities.children_gender import children_gender_error
 from config import settings
 from utilities.clothes_tnved_content import clothes_tnved_content_error
 from utilities.exceptions import SizeTypeException
@@ -115,6 +116,11 @@ def _check_clothes_compatibility(clothes) -> str | bool:
     cl_gender = (clothes.gender or '').strip()
     cl_tnved  = (clothes.tnved_code or '').strip()
     cl_subcat = getattr(clothes, 'subcategory', None)
+
+    gender_error = children_gender_error(bool(getattr(clothes, "is_children", False)), cl_gender,
+                                         clothes_type=cl_type, subcategory=cl_subcat)
+    if gender_error:
+        return f"[{clothes.article or cl_type}] {gender_error}"
 
     content_error = clothes_tnved_content_error(cl_tnved, getattr(clothes, "content", None))
     if content_error:
