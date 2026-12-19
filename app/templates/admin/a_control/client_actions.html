@@ -12,7 +12,7 @@
     {% if show_excel %}
     <form method="post" action="{{ url_for('admin_control.deactivate_user' if u.is_send_excel else 'admin_control.set_user', type_set='deactivate_is_send' if u.is_send_excel else 'activate_is_send', u_id=u.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" name="activate" value="{{ 'Откл. EXCEL' if u.is_send_excel else 'Вкл. EXCEL' }}" class="admin-action admin-action--success"
+      <button type="submit" name="activate" value="{{ 'Откл. EXCEL' if u.is_send_excel else 'Вкл. EXCEL' }}" class="admin-action admin-action--{{ 'danger' if u.is_send_excel else 'success' }}"
               title="{{ 'Отключить' if u.is_send_excel else 'Включить' }} отправку Excel" aria-label="{{ 'Отключить' if u.is_send_excel else 'Включить' }} отправку Excel"
               onclick="loadingCircle()" {% if u.is_send_excel and u.role == 'superuser' %}disabled{% endif %}>
         {{ admin_icon('excel_off' if u.is_send_excel else 'excel_on') }}

@@ -142,6 +142,7 @@ def h_admin(u_id: int):
 
         users_info = db.session.query(
             User.id, User.role, User.balance, User.login_name, User.email, User.client_code, User.status,
+            User.is_send_excel,
             User.phone, User.created_at, partner_query.c.user_id, partner_query.c.code, os_query.c.orders_count,
             os_query.c.total_rows_count, os_query.c.total_marks_count, os_query.c.os_created_at,
             Price.price_code, Price.price_1, Price.price_2, Price.price_3, Price.price_4, Price.price_5,
@@ -989,6 +990,7 @@ def h_su_user_search() -> Response:
             f"u.email as email, "
             f"u.role as role, "
             f"u.status as status, "
+            f"u.is_send_excel as is_send_excel, "
             f"COALESCE((SELECT agent.is_at2 FROM public.users agent WHERE agent.id = u.admin_parent_id), false) as agent_is_at2, "
             f"{stmt_get_agent_id} as admin_id , "
             f"{stmt_get_agent_name} as admin_name , "
@@ -1050,6 +1052,7 @@ def h_user_search(user_admin_id: int) -> Response:
             f"u.balance as balance, "
             f"u.email as email, "
             f"u.status as status, "
+            f"u.is_send_excel as is_send_excel, "
             f"COALESCE((SELECT agent.is_at2 FROM public.users agent WHERE agent.id = u.admin_parent_id), false) as agent_is_at2, "
             f"max(pr.price_code) as price_code, "
             f"max(pr.price_1) as price_1, "
@@ -1110,6 +1113,7 @@ def h_user_search_idn(user_admin_id: int) -> Response:
             f"u.phone as phone, "
             f"u.email as email, "
             f"u.status as status, "
+            f"u.is_send_excel as is_send_excel, "
             f"COALESCE((SELECT agent.is_at2 FROM public.users agent WHERE agent.id = u.admin_parent_id), false) as agent_is_at2, "
             f"max(pr.price_code) as price_code, "
             f"max(pr.price_1) as price_1, "
