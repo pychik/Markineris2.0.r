@@ -67,6 +67,8 @@ def register_handlers(app: Flask) -> None:
             return
         if current_user.role == settings.MARKINERIS_ADMIN_USER:
             allowed_markineris_admin_endpoints = {
+                'admin_control.su_control_specific_ut',
+                'admin_control.su_bck_control_specific_ut',
                 'admin_control.bck_control_reanimate',
                 'admin_control.bck_reanimate_save_call_result',
                 'admin_control.bck_su_control_reanimate_excel',

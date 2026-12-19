@@ -1,7 +1,8 @@
+{% from 'admin/a_control/action_icons.html' import admin_icon %}
 <div class="row text-center">
     {% if caller_list %}
-        <div class="col">
-            <table class="table table-result tablesaw-stack mt-1">
+        <div class="col admin-accounts-scroll">
+            <table class="admin-accounts-table table table-result mt-1">
               <thead class="text-dark">
                 <tr>
                   <th scope="col">#</th>
@@ -31,26 +32,26 @@
 
                       <td>
                           {% if u.status %}
-                              <span class="badge bg-success">Активирован</span>
+                              <span class="admin-account-status admin-account-status--active">Активирован</span>
                           {% else %}
-                              <span class="badge bg-danger">Не активирован</span>
+                              <span class="admin-account-status admin-account-status--active">Не активирован</span>
                           {% endif %}
                       </td>
                       <td>
                           {% if not u.status %}
                               <form method="post" action="{{url_for('admin_control.set_user_admin', u_id=u.id)}}">
                                           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                          <input class="btn btn-sm btn-outline-success"
+                                          <button class="admin-action admin-action--success"
                                                  type="submit" name="activate"
-                                                 onclick="loadingCircle()" value="Активировать">
+                                                 onclick="loadingCircle()" value="Активировать" title="Активировать пользователя" aria-label="Активировать пользователя">{{ admin_icon('activate') }}</button>
                               </form>
                           {% else %}
                               <form method="post" action="{{url_for('admin_control.deactivate_user_admin', u_id=u.id)}}">
                                           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                          <input class="btn btn-outline-danger btn-sm btn-block"
+                                          <button class="admin-action admin-action--danger"
                                                  type="submit" name="activate" value="Деактивировать"
                                                  onclick="loadingCircle()"
-                                                  {% if u.role=='superuser' %}disabled{% endif %}>
+                                                  {% if u.role=='superuser' %}disabled{% endif %} title="Деактивировать пользователя" aria-label="Деактивировать пользователя">{{ admin_icon('deactivate') }}</button>
                               </form>
                           {% endif %}
 
@@ -58,9 +59,9 @@
                       <td>
                           <form method="post" class="form-group" action="{{ url_for('admin_control.delete_user_admin', u_id=u.id)}}">
                                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                      <input class="btn btn-sm btn-outline-danger btn-block"
+                                      <button class="admin-action admin-action--danger"
                                              onclick="loadingCircle()" {% if u.role == 'superuser' %}disabled{% endif %}
-                                             type="submit" name="delete" value="&times;">
+                                             type="submit" name="delete" value="&times;" title="Удалить пользователя" aria-label="Удалить пользователя">{{ admin_icon('delete') }}</button>
                           </form>
                       </td>
 

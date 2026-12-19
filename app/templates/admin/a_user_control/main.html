@@ -1,5 +1,8 @@
 {% extends "main/base_v2.html" %}
+{% from 'admin/a_control/client_actions.html' import client_actions, search_count %}
 {% block admin_user_control %}
+
+<link rel="stylesheet" href="{{ url_for('static', filename='main_v2/css/admin_accounts.css', v='4') }}">
 
 <div class="container-fluid pb-4 content-main">
   <div class="front text-center">
@@ -77,8 +80,8 @@
     </div>
 
   </div>
-  <div id="users_table" class="col overflow-x-scroll" align="left">
-    <table class="table mt-3 table-result tablesaw-stack mt-1 ">
+  <div id="users_table" class="col admin-accounts-scroll" align="left">
+    <table class="admin-accounts-table table mt-3 table-result mt-1 ">
       <thead class="text-dark">
       <tr>
         <th scope="col">
@@ -139,15 +142,7 @@
         <th scope="col">
           <font size="2">Статусы</font>
         </th>
-        <th scope="col">
-          <font size="2">Запрос на ссылку создания<br> нового пароля</font>
-        </th>
-        <th scope="col">
-          <font size="2">Управление пользователем</font>
-        </th>
-        <th scope="col">
-          <font size="2"></font>
-        </th>
+        <th scope="col" class="admin-actions-cell">Управление пользователем</th>
       </tr>
       </thead>
       <tbody>
@@ -182,7 +177,7 @@
 
           <div class="d-flex">
             <div class="mt-2">
-              <a class="badge bg-secondary"
+              <a class="admin-action admin-action--muted"
                  href="{{ url_for('admin_control.client_orders_stats', admin_id=admin_info.id, client_id=u.id) }}"
                  title="Посмотреть историю заказов клиента">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
@@ -199,7 +194,7 @@
             </div>
             <div class="mt-2 ms-3">
 
-              <a class="badge bg-secondary"
+              <a class="admin-action admin-action--muted"
                 href="{{ url_for('admin_control.su_control_specific_ut', u_id=u.id) }}"
                  title="Посмотреть историю транзакций клиента">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
@@ -275,102 +270,22 @@
           </td>
         {% endif %}
         <td>
-
-          <td>
                   {% if u.status %}
-                    <span class="badge bg-warning text-black">user активирован </span>
+                    <span class="admin-account-status admin-account-status--active">user активирован </span>
                   {% else %}
-                    <span class="badge bg-secondary">user не активирован</span>
+                    <span class="admin-account-status admin-account-status--inactive">user не активирован</span>
                   {% endif %}
                   <br>
                   {% if u.is_send_excel %}
-                    <span class="badge bg-warning text-black">excel активирован</span>
+                    <span class="admin-account-status admin-account-status--active">excel активирован</span>
                   {% else %}
-                    <span class="badge bg-secondary">excel не активирован</span>
+                    <span class="admin-account-status admin-account-status--inactive">excel не активирован</span>
                   {% endif %}
                 </td>
 
-        <td>
-
-          <h5><span class="btn btn-sm btn-outline-warning btn-outline"
-                            onclick='perform_modal_copy_link("{{ u.id }}", "{{ u.login_name }}"); get_information("{{ url_for('admin_control.create_link_new_password', u_id=u.id) }}", function(text) {
-                              var text_block = document.getElementById("user_link{{ u.id }}");
-                              text_block.value=text;
-                              // Do something with the div here, like inserting it into the page
-                              $("#user_linkModal{{ u.id }}").modal("show");
-                              })'>Запрос на ссылку</span>
-
-                  </h5>
-
-
+        <td class="admin-actions-cell">
+          {{ client_actions(u, 'clients', protect_delete=False) }}
         </td>
-        <td>
-                  {% if not u.status %}
-
-                    <form method="post" action="{{ url_for('admin_control.set_user',
-                                        type_set='activate_user', u_id=u.id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                      <input class="btn btn-sm btn-outline-success btn-block"
-                             type="submit" name="activate"
-                             onclick="if (document.getElementById('set_user_{{ u.id }}').validity.valid){loadingCircle();}"
-                             value="Активировать">
-                      <input type="text" class="form-control mt-1" id="set_user_{{ u.id }}"
-                             placeholder="Введите код клиента"
-                             name="client_code"
-                             {% if u.client_code %}value="{{ u.client_code }}"{% endif %} required>
-                    </form>
-
-                  {% else %}
-                    <form method="post" action="{{ url_for('admin_control.deactivate_user',
-                                            type_set='deactivate_user', u_id=u.id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                      <input class="btn btn-sm btn-outline-danger btn-block"
-                             type="submit" name="activate" value="Деактивировать"
-                             onclick="loadingCircle()"
-                             {% if u.role=='superuser' %}disabled{% endif %}>
-                    </form>
-                  {% endif %}
-                  <br>
-                  {% if not u.is_send_excel %}
-                    <form method="post" action="{{ url_for('admin_control.set_user',
-                                       type_set='activate_is_send', u_id=u.id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                      <input class="btn btn-sm btn-outline-info btn-block"
-                             title="Включить возможность отправки таблиц Excel"
-                             type="submit" name="activate"
-                             onclick="{loadingCircle();}"
-                             value="Вкл. EXCEL">
-
-                    </form>
-                  {% else %}
-                    <form method="post" action="{{ url_for('admin_control.deactivate_user',
-                                            type_set='deactivate_is_send', u_id=u.id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                      <input class="btn btn-sm btn-outline-secondary btn-block"
-                             title="Оключить возможность отправки таблиц Excel"
-                             type="submit" name="activate" value="Откл. EXCEL"
-                             onclick="loadingCircle()"
-                             {% if u.role == 'superuser' %}disabled{% endif %}>
-                    </form>
-                  {% endif %}
-
-                </td>
-                <td>
-                  <form method="post" action="{{ url_for('admin_control.delete_user', u_id=u.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                    <button type="submit" class="btn btn-sm btn-outline-danger"
-                            title="Удалить пользователя {{ u.login_name }}"
-                            onclick="loadingCircle()">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
-                           class="bi bi-trash3" viewBox="0 0 16 16">
-                        <path
-                          d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5ZM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.506a.58.58 0 0 0-.01 0H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1h-.995a.59.59 0 0 0-.01 0H11Zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5h9.916Zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47ZM8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5Z"/>
-                      </svg>
-                      {#                                      <input type="hidden" name="delete">#}
-                    </button>
-
-                  </form>
-                </td>
 
       </tr>
       {% endfor %}

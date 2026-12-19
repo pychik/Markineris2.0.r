@@ -1162,6 +1162,7 @@ def h_cross_user_search() -> Response:
             f"u.balance as balance, "
             f"u.email as email, "
             f"u.status as status, "
+            f"u.is_send_excel as is_send_excel, "
             f"u.role as role, "
             f"max(pr.price_code) as price_code, "
             f"max(pr.price_1) as price_1, "

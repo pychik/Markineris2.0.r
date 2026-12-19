@@ -1,0 +1,12 @@
+{% macro admin_icon(name) -%}
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{%- if name == 'activate' %}<path d="m5 12 4 4L19 6"/><circle cx="12" cy="12" r="10"/>
+{%- elif name == 'deactivate' %}<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>
+{%- elif name == 'delete' %}<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+{%- elif name == 'excel_on' or name == 'excel_off' %}<path d="M14 2H5v20h14V7l-5-5v5h5M8 11l5 7m0-7-5 7"/>{% if name == 'excel_off' %}<path d="m17 13 5 5m0-5-5 5"/>{% else %}<path d="M20 13v6m-3-3h6"/>{% endif %}
+{%- elif name == 'link' %}<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m0 12a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1"/>
+{%- elif name == 'switch' %}<path d="M4 7h16l-4-4M20 17H4l4 4M20 7l-4 4M4 17l4-4"/>
+{%- elif name == 'report' %}<path d="M14 2H5v20h14V7l-5-5v5h5M8 11h6m-6 4h3m5-3v7m-3-3 3 3 3-3"/>
+{%- endif %}
+</svg>
+{%- endmacro %}

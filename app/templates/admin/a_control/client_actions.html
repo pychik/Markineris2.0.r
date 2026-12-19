@@ -1,0 +1,60 @@
+{% from 'admin/a_control/action_icons.html' import admin_icon %}
+
+{% macro client_actions(u, namespace, show_management=True, protect_delete=True) -%}
+{% set activation_form_id = 'activate-user-' ~ namespace ~ '-' ~ u.id %}
+<div class="admin-user-actions" role="group" aria-label="Управление пользователем {{ u.login_name }}">
+  <button type="button" class="admin-action admin-action--warning"
+          title="Получить ссылку для смены пароля" aria-label="Получить ссылку для смены пароля"
+          onclick="perform_modal_copy_link({{ u.id|tojson|forceescape }}, {{ u.login_name|tojson|forceescape }}); get_information({{ url_for('admin_control.create_link_new_password', u_id=u.id)|tojson|forceescape }}, function(text) { document.getElementById('user_link{{ u.id }}').value = text; $('#user_linkModal{{ u.id }}').modal('show'); })">
+    {{ admin_icon('link') }}
+  </button>
+  {% if show_management %}
+    <form method="post" action="{{ url_for('admin_control.deactivate_user' if u.is_send_excel else 'admin_control.set_user', type_set='deactivate_is_send' if u.is_send_excel else 'activate_is_send', u_id=u.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" name="activate" value="{{ 'Откл. EXCEL' if u.is_send_excel else 'Вкл. EXCEL' }}" class="admin-action admin-action--success"
+              title="{{ 'Отключить' if u.is_send_excel else 'Включить' }} отправку Excel" aria-label="{{ 'Отключить' if u.is_send_excel else 'Включить' }} отправку Excel"
+              onclick="loadingCircle()" {% if u.is_send_excel and u.role == 'superuser' %}disabled{% endif %}>
+        {{ admin_icon('excel_off' if u.is_send_excel else 'excel_on') }}
+      </button>
+    </form>
+    {% if not u.status %}
+      <form method="post" id="{{ activation_form_id }}" action="{{ url_for('admin_control.set_user', type_set='activate_user', u_id=u.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" name="activate" value="Активировать" class="admin-action admin-action--success"
+                title="Активировать пользователя" aria-label="Активировать пользователя"
+                onclick="if (this.form.checkValidity()) {loadingCircle();}">
+          {{ admin_icon('activate') }}
+        </button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('admin_control.deactivate_user', type_set='deactivate_user', u_id=u.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" name="activate" value="Деактивировать" class="admin-action admin-action--danger"
+                title="Деактивировать пользователя" aria-label="Деактивировать пользователя"
+                onclick="loadingCircle()" {% if u.role == 'superuser' %}disabled{% endif %}>
+          {{ admin_icon('deactivate') }}
+        </button>
+      </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin_control.delete_user', u_id=u.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="admin-action admin-action--danger"
+              title="Удалить пользователя {{ u.login_name }}" aria-label="Удалить пользователя {{ u.login_name }}"
+              onclick="loadingCircle()" {% if protect_delete and u.role == 'superuser' %}disabled{% endif %}>
+        {{ admin_icon('delete') }}
+      </button>
+    </form>
+  {% endif %}
+</div>
+{% if show_management and not u.status %}
+  <input type="text" class="form-control form-control-sm admin-client-code" form="{{ activation_form_id }}"
+         id="client-code-{{ namespace }}-{{ u.id }}" name="client_code" placeholder="Введите код клиента"
+         aria-label="Код клиента {{ u.login_name }}" value="{{ u.client_code or '' }}" required>
+{% endif %}
+{%- endmacro %}
+
+{% macro search_count(count, label='Найдено пользователей') -%}
+<div class="admin-search-count" role="status">
+  <span>{{ label }}</span><strong>{{ count }}</strong>
+</div>
+{%- endmacro %}
