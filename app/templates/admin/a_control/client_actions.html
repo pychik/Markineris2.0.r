@@ -1,6 +1,6 @@
 {% from 'admin/a_control/action_icons.html' import admin_icon %}
 
-{% macro client_actions(u, namespace, show_management=True, protect_delete=True) -%}
+{% macro client_actions(u, namespace, show_management=True, protect_delete=True, show_excel=False) -%}
 {% set activation_form_id = 'activate-user-' ~ namespace ~ '-' ~ u.id %}
 <div class="admin-user-actions" role="group" aria-label="Управление пользователем {{ u.login_name }}">
   <button type="button" class="admin-action admin-action--warning"
@@ -9,6 +9,7 @@
     {{ admin_icon('link') }}
   </button>
   {% if show_management %}
+    {% if show_excel %}
     <form method="post" action="{{ url_for('admin_control.deactivate_user' if u.is_send_excel else 'admin_control.set_user', type_set='deactivate_is_send' if u.is_send_excel else 'activate_is_send', u_id=u.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" name="activate" value="{{ 'Откл. EXCEL' if u.is_send_excel else 'Вкл. EXCEL' }}" class="admin-action admin-action--success"
@@ -17,6 +18,7 @@
         {{ admin_icon('excel_off' if u.is_send_excel else 'excel_on') }}
       </button>
     </form>
+    {% endif %}
     {% if not u.status %}
       <form method="post" id="{{ activation_form_id }}" action="{{ url_for('admin_control.set_user', type_set='activate_user', u_id=u.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

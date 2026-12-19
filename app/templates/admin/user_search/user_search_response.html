@@ -110,7 +110,7 @@
                           {% endif %}
                       </td>
                       <td class="admin-actions-cell">
-                        {{ client_actions(u, 'client-search') }}
+                        {{ client_actions(u, 'client-search', show_excel=u.agent_is_at2) }}
                       </td>
                     </tr>
 

@@ -120,7 +120,7 @@
 
                       <td class="admin-actions-cell">
                         {% if u.role == 'ordinary_user' %}
-                        {{ client_actions(u, 'service-search') }}
+                        {{ client_actions(u, 'service-search', show_excel=u.agent_is_at2) }}
                         {% endif %}
                       </td>
                     </tr>
