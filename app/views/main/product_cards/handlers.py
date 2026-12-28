@@ -2146,7 +2146,7 @@ def h_pc_order_check_before_process(o_id: int):
         status_balance=status_balance,
         answer_balance=str(answer_balance),
         agent_at2=bool(agent_at2),
-        total_order_price=float(total_order_price or 0),
+        total_order_price=None if agent_at2 and current_user.role == settings.ORD_USER else float(total_order_price or 0),
         rows_count=int(rows_count or 0),
         marks_count=int(marks_count or 0),
     )), 200

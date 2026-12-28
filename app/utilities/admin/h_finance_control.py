@@ -1426,22 +1426,22 @@ def h_aus_transaction_detail(u_id: int, t_id: int):
 
 def h_su_wo_transactions() -> Response:
     from settings.start import app
+    previous_mode = app.config['MAINTENANCE_MODE']
     app.config['MAINTENANCE_MODE'] = True
+    try:
+        user_ids_stmt = text("""
+            SELECT DISTINCT user_id FROM public.orders
+            WHERE payment != TRUE AND processed != TRUE AND stage >= :new_stage
+              AND stage != :cancelled_stage AND to_delete != TRUE
+        """).bindparams(new_stage=settings.OrderStage.NEW, cancelled_stage=settings.OrderStage.CANCELLED)
+        user_ids = db.session.execute(user_ids_stmt).fetchall()
+        if not user_ids:
+            return jsonify(status=0, message='No orders to write off')
 
-    # background update of transactions
-    # 2 getting users with pending orders
-    user_ids_stmt = f"""
-                     SELECT DISTINCT o.user_id AS user_id FROM public.orders o 
-                     WHERE o.payment !=True AND o.processed != True AND o.stage >= {settings.OrderStage.NEW} AND o.stage != {settings.OrderStage.CANCELLED}  AND o.to_delete != True;
-                      """
-    user_ids = db.session.execute(text(user_ids_stmt)).fetchall()
-    if user_ids:
         status, message = helper_perform_ut_wo_mod(user_ids=user_ids)
-    else:
-        status, message = 0, 'No orders to write off'
-
-    app.config['MAINTENANCE_MODE'] = False
-    return jsonify(dict(status=status, message=message))
+        return jsonify(status=status, message=message)
+    finally:
+        app.config['MAINTENANCE_MODE'] = previous_mode
 
 
 def h_su_pending_transaction_update(u_id: int, t_id: int,):

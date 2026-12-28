@@ -99,6 +99,7 @@ class OrderRaceFixTests(unittest.TestCase):
         self.engine.dispose()
 
     def balance_helper(self, cost=80):
+        self.ns['effective_price_id'] = load_function('app/utilities/daily_price.py', 'effective_price_id', self.ns)
         self.price_ids = []
         def cost_data(**kwargs):
             self.price_ids.append(kwargs['price_id'])
@@ -116,7 +117,7 @@ class OrderRaceFixTests(unittest.TestCase):
         self.assertEqual(check(stale, 1, lock=True)[0], 0)
         self.assertEqual(self.price_ids, [1, 7])
 
-    def test_locked_check_preserves_at2_balance_trust_limit_and_client_price(self):
+    def test_locked_check_uses_at2_balance_trust_limit_and_agent_price(self):
         parent = self.session.get(User, 1)
         parent.is_at2, parent.balance, parent.trust_limit = True, 50, 50
         client = self.session.get(User, 2)
@@ -125,7 +126,48 @@ class OrderRaceFixTests(unittest.TestCase):
         check = self.balance_helper()
         self.assertEqual(check(client, 1), check(client, 1, lock=True))
         self.assertEqual(check(client, 1, lock=True)[:3], (1, 80, True))
-        self.assertEqual(self.price_ids, [9, 9, 9])
+        self.assertEqual(self.price_ids, [1, 1, 1])
+        parent.price_id = None
+        self.session.commit()
+        check(client, 1, lock=True)
+        self.assertIsNone(self.price_ids[-1])
+
+    def test_type1_prefers_client_package_then_agent_then_basic(self):
+        agent, client = self.session.get(User, 1), self.session.get(User, 2)
+        check = self.balance_helper()
+        for own, parent in [(9, 1), (9, None), (None, 1), (None, None)]:
+            client.price_id, agent.price_id = own, parent
+            self.session.commit()
+            check(client, 1, lock=True)
+        self.assertEqual(self.price_ids, [9, 9, 1, None])
+
+    def test_at2_client_insufficient_funds_message_hides_all_amounts(self):
+        agent, client = self.session.get(User, 1), self.session.get(User, 2)
+        agent.is_at2, agent.balance, agent.trust_limit = True, 50, 25
+        self.session.commit()
+        check = self.balance_helper(cost=80)
+        for lock in (False, True):
+            status, amount, at2, message = check(client, 1, lock=lock)
+            self.assertEqual((status, amount, at2), (0, 0, True))
+            self.assertIn('агент', message)
+            self.assertFalse(any(char.isdigit() for char in message))
+
+    def test_reserve_rounds_per_transaction_and_groups_inns_per_user(self):
+        from decimal import Decimal
+        from itertools import groupby
+
+        rows = [NS(user_id=u, company_idn=inn, marks_count=count) for u, inn, count in
+                [(1, 'a', 1), (1, 'b', 1), (1, 'c', 1), (1, 'a', 1), (1, 'c', 2), (2, 'a', 1)]]
+        ns = dict(self.ns, Decimal=Decimal, groupby=groupby,
+                  db=NS(session=NS(execute=lambda stmt: NS(fetchall=lambda: rows))),
+                  get_unpaid_at2_agent_marks_stmt=lambda *args: None,
+                  _get_price_tuple_once=lambda price_id: ((Decimal('4.50'), Decimal('2.25')), False))
+        ns['settings'].Prices = NS(RANGES=(3,))
+        for name in ('helper_find_price_index', '_price_from_tuple', '_transaction_groups', 'get_reserved_amount_at2'):
+            load_function('app/utilities/daily_price.py', name, ns)
+        groups = list(ns['_transaction_groups'](rows[:5], *ns['_get_price_tuple_once'](1)))
+        self.assertEqual([(g[0], g[2], g[4]) for g in groups], [(['a', 'b'], 3, 14), (['c'], 3, 14)])
+        self.assertEqual(ns['get_reserved_amount_at2'](1, 1), 14 + 14 + 4)
 
     def test_checkout_locks_accounts_in_id_order_without_committing_and_preview_does_not_lock(self):
         statements, commits = [], []
@@ -167,6 +209,7 @@ class OrderRaceFixTests(unittest.TestCase):
             self.session.commit()
             other_ids.append(other.id)
         context = dict(self.ns, normalize_mark_type_full=lambda value, **kwargs: value,
+                       validate_order_copy_companies=lambda order, positions: None,
                        trademark_matches_product_type=lambda *args: False,
                        save_copy_order_clothes=lambda **kwargs: kwargs['new_order'],
                        db=NS(session=NS(flush=self.session.flush, commit=commit_then_other_copy,

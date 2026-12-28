@@ -1,4 +1,5 @@
 {% if current_user.is_authenticated %}
+    {% set is_at2_client = current_user.role == 'ordinary_user' and current_user.admin_parent and current_user.admin_parent.is_at2 %}
 
     <div class="header-pc user-login d-flex align-items-center justify-content-center  justify-content-sm-between  ">
 
@@ -24,10 +25,12 @@
 {#                </a>#}
 {#            {% endif %}#}
 
+            {% if not is_at2_client %}
             <div class="header-balance me-4 d-none d-sm-block">
                 <b class="fw-bold">Баланс:</b><br>
                 <span class="header-balance__val">{{ current_user.balance }}</span> руб.
             </div>
+            {% endif %}
             <div class="dropdown user-login__dropdown d-none d-sm-block">
                 <a class="dropdown-toggle user d-flex align-items-center  justify-content-end user-info__btn text-decoration-none "
                     role="button" id="dropdownMenuLink" data-bs-toggle="dropdown" aria-expanded="false">
@@ -48,12 +51,14 @@
                 </a>
                 <ul class="dropdown-menu mt-2" aria-labelledby="dropdownMenuLink">
                     {% if current_user.role not in ['m2r_admin', 'admin_caller'] %}
+                        {% if not is_at2_client %}
                         <li class=" d-sm-none dropdown-item   ">
                             <a class="header-balance me-4 " href="#">
                                 <b class="fw-bold">Баланс:</b>
                                 <span class="header-balance__val">{{ current_user.balance }}</span> руб.
                             </a>
                         </li>
+                        {% endif %}
                         <li><a class="dropdown-item d-flex align-items-center py-2" href="{{ url_for('user_cp.personal_account', u_id=current_user.id)}}">
                             <img src="{{url_for('static', filename='main_v2/img/icons/rub.svg')}}" class="me-2" width="24" height="24">Лицевой
                                 счет</a></li>
@@ -140,12 +145,14 @@
             </a>
             <ul class="dropdown-menu mt-2" aria-labelledby="dropdownMenuLink">
 
+                {% if not is_at2_client %}
                 <li class=" d-sm-none dropdown-item   ">
                     <a class="header-balance me-4 " href="#">
                         <b class="fw-bold">Баланс:</b>
                         <span class="header-balance__val">{{ current_user.balance }}</span> руб.
                     </a>
                 </li>
+                {% endif %}
                 <li>
                     <a class="dropdown-item d-flex align-items-center py-2" href="{{ url_for('user_cp.personal_account', u_id=current_user.id)}}">
                         <img src="{{url_for('static', filename='main_v2/img/icons/rub.svg')}}" class="me-2" width="24" height="24">Лицевой

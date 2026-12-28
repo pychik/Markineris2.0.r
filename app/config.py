@@ -563,7 +563,7 @@ class Settings(BaseSettings):
                 else f"Недостаточно средств на личном счете агента."
             return f"{mes_part}" \
                    f"Количество марок по текущему заказу - {sum_count} шт. <br>" \
-                   f"Стоимость текущего заказа - {sum_count * current_price} р. <br>" \
+                   f"Стоимость текущего заказа - {round(sum_count * current_price)} р. <br>" \
                    f"Общее количество марок в непроведенных заказах - {all_marks} шт. <br>" \
                    f"Цена за марку - {current_price} р./шт.<br>" \
                    f"Всего по всем заказам нужно - {sum_cost} р.<br>"

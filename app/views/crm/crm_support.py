@@ -4,6 +4,7 @@ from sqlalchemy import text
 from uuid import uuid4
 from models import db, TransactionStatuses, TransactionTypes, balance_change_sql
 from config import settings
+from logger import logger
 
 
 def agent_fee_edit_on_cancel_order(total_order_price: int, admin_info: dict, order_idn: str) -> str:
@@ -108,11 +109,28 @@ def build_refund_sql_on_order_cancel(order_idn: str, user_info: dict, order_cost
 
         # 2. Списание комиссии с админа, если у него роль 'admin'
         admin_info = db.session.execute(text("""
-            SELECT id as admin_id, agent_fee as agent_fee, login_name as admin_name, role as role
-            FROM public.users WHERE id = :admin_id
-        """).bindparams(admin_id=admin_id)).fetchone()
+            SELECT a.id AS admin_id, COALESCE(ut.agent_fee, a.agent_fee) AS agent_fee,
+                   a.login_name AS admin_name, a.role, os.transaction_id,
+                   CASE
+                       WHEN os.transaction_id IS NULL THEN 'нет ссылки на списание'
+                       WHEN ut.id IS NULL THEN 'не найдено подходящее списание клиента'
+                       WHEN ut.agent_fee IS NULL THEN 'в списании нет ставки комиссии'
+                   END AS fallback_reason
+            FROM public.users a
+            LEFT JOIN public.orders_stats os ON os.order_idn = :order_idn
+            LEFT JOIN public.user_transactions ut ON ut.id = os.transaction_id
+                AND ut.user_id = :user_id AND ut.transaction_type = :payment_type
+            WHERE a.id = :admin_id
+        """).bindparams(admin_id=admin_id, order_idn=order_idn, user_id=user_id,
+                        payment_type=TransactionTypes.order_payment.value)).fetchone()
 
-        if admin_info and admin_info.role == "admin":
+        if admin_info and admin_info.role == settings.ADMIN_USER:
+            if admin_info.fallback_reason:
+                logger.warning(
+                    f"Отмена комиссии по заказу {order_idn}, agent_id={admin_id}, "
+                    f"transaction_id={admin_info.transaction_id}: {admin_info.fallback_reason}. "
+                    f"Используется текущая ставка агента {admin_info.agent_fee}%"
+                )
             sql += agent_fee_edit_on_cancel_order(order_cost, dict(admin_info._mapping), order_idn=order_idn)
     # --- Обычный пользователь ---
     else:

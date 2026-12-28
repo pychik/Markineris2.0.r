@@ -13,10 +13,13 @@
     </div>
     <div class="row mt-3 mb-3">
         <div class="col-md-5">
-
-<!--            <div class="personal_acc_info mb-1">Лицевой счет: <span class="link-warning"><b>some_num</b></span></div>-->
-            <div class="personal_acc_info">Баланс: <span class="link-warning"><b id="pa_confirmed_balance">{{ current_user.balance }} р.</b></span></div>
-            <div class="personal_acc_info">Зарезервировано на пополнение: <span class="link-warning"><b id="pa_pending_balance_rf">{{ current_user.pending_balance_rf }} р.</b></span></div>
+            {% if not agent_info.is_at2 %}
+                <div class="personal_acc_info">Баланс: <span class="link-warning"><b id="pa_confirmed_balance">{{ current_user.balance }} р.</b></span></div>
+                <div class="personal_acc_info">Зарезервировано на оформление заказов:
+                    <span class="link-warning text-nowrap"><b id="pa_order_reserve">{{ "{:,.0f}".format(order_reserve).replace(",", " ") }} р.</b></span>
+                </div>
+                <div class="personal_acc_info">Зарезервировано на пополнение: <span class="link-warning"><b id="pa_pending_balance_rf">{{ current_user.pending_balance_rf }} р.</b></span></div>
+            {% endif %}
 
         </div>
 

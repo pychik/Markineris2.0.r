@@ -25,7 +25,7 @@ from models import (
     TransactionStatuses,
     TransactionTypes,
 )
-from utilities.daily_price import get_cocmd
+from utilities.daily_price import effective_price_id, get_cocmd, get_reserved_amount_at2
 from utilities.exceptions import EmptyFileToUploadError
 from utilities.mailer import MailSender
 from utilities.minio_service.services import get_s3_service
@@ -183,16 +183,23 @@ def h_user_personal_account(u_id: int, stage: int = None) -> Union[Response, str
         return redirect(url_for('user_cp.user_control_panel', u_id=current_user.id))
 
     agent_info = User.query.filter(User.id == current_user.admin_parent_id) \
-        .with_entities(User.is_at2, User.login_name).first()
+        .with_entities(User.is_at2, User.login_name, User.price_id).first()
 
+    price_id = user_info.price_id
+    if user_info.role == settings.ORD_USER and agent_info:
+        price_id = effective_price_id(price_id, agent_info.price_id, agent_info.is_at2)
     basic_prices = settings.Prices.BASIC_PRICES
-    user_prices = Price.query.filter_by(id=user_info.price_id).first()
+    user_prices = Price.query.filter_by(id=price_id).first()
+
     minimum_refill = settings.PA_REFILL_MIN
 
     # current service account
     cur_sa = helper_get_current_sa()
 
-    po_rep = get_cocmd(user_id=current_user.id, price_id=current_user.price_id)  # price order report
+    po_rep = get_cocmd(user_id=u_id, price_id=price_id)
+    order_reserve = po_rep['report_data']['ao_price']
+    if current_user.is_at2:
+        order_reserve = get_reserved_amount_at2(agent_id=u_id, price_id=price_id)
 
     return render_template('user_control/personal_account.html', **locals())
 

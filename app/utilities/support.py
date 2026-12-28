@@ -54,7 +54,7 @@ from models import (
     LinenSizesUnits, ExceptionDataUsers,
     balance_change_sql,
 )
-from utilities.daily_price import get_cocmd
+from utilities.daily_price import effective_price_id, get_cocmd, get_reserved_amount_at2
 from utilities.helpers.h_tg_notify import helper_send_user_order_tg_notify
 from utilities.pdf_processor import get_first_page_as_image
 from utilities.sql_categories_aggregations import SQLQueryCategoriesAll
@@ -3070,41 +3070,21 @@ def helper_get_orders_marks(u_id: int, o_id: int = None, wo_flag: bool = False) 
 
 def helper_get_at2_pending_balance(admin_id: int, price_id: int, balance: int, trust_limit: int) -> tuple[bool, str]:
     """Check agent type 2 balance with user orders that haven't been yet paid but already are in crm processing"""
-    # stmt = f"""SELECT u.id as user_id,
-    #                   SUM(os.marks_count) as pos_count
-    #            FROM public.users u
-    #                RIGHT JOIN public.orders_stats os ON os.user_id = u.id AND os.op_cost is NULL
-    #            WHERE u.id in (SELECT au.id FROM public.users au where au.admin_parent_id={admin_id} or au.id={admin_id})
-    #            GROUP BY u.id"""
     message = ''
     status = False
-    stmt = f"""SELECT DISTINCT u.id as user_id,
-                      {SQLQueryCategoriesAll.get_stmt(field='marks_count')} as pos_count
-               FROM public.users u
-                   JOIN public.orders o on o.user_id = u.id
-                      {SQLQueryCategoriesAll.get_joins()} 
-               WHERE u.id in (SELECT au.id FROM public.users au where au.admin_parent_id={admin_id} or au.id={admin_id}) 
-               and o.payment=False and (o.to_delete = FALSE OR o.to_delete IS NULL) and o.stage>=1 and o.stage !=9 
-               GROUP BY u.id;
-    """
-    res = db.session.execute(text(stmt)).fetchall()
 
-    total_cost = 0
-    for row in res:
-        current_price = helper_get_user_price2(price_id=price_id, pos_count=row.pos_count)
-        total_cost += current_price*row.pos_count
+    total_cost = get_reserved_amount_at2(agent_id=admin_id, price_id=price_id)
+
     if total_cost > (balance + trust_limit):
-        # flash(message=f"{settings.Messages.CRM_CHANGE_STAGE_AT2_BALANCE_ERROR} {total_cost} превышает ваш баланс {balance}р. "
-        #               f"и доверенный лимит {trust_limit}", category='error')
-        message = (f"{settings.Messages.CRM_CHANGE_STAGE_AT2_BALANCE_ERROR} {total_cost} превышает ваш баланс {balance}р."
-                   f" и доверенный лимит {trust_limit}")
-
+        message = (f"{settings.Messages.CRM_CHANGE_STAGE_AT2_BALANCE_ERROR} {total_cost} превышает ваш баланс {balance}р. "
+                   f"и доверенный лимит {trust_limit}")
     elif balance < total_cost < (balance + trust_limit):
+        status = True
         message = (f"{settings.Messages.CRM_CHANGE_STAGE_AT2_BALANCE_ERROR} {total_cost}р. {balance}р."
                    f" Вы в зоне доверенного лимита {trust_limit}")
-        status = True
     else:
         status = True
+
     return status, message
 
 
@@ -3117,64 +3097,22 @@ def helper_update_tid_orders_stats(order_idn: str, transaction_id: int):
     db.session.commit()
 
 
-def helper_get_user_pb(user_id: int, admin_id: int, is_at2: bool) -> tuple[str, int, int, int]:
-    # """
-    #     Return user price_id and user balance and login_name or agent_type 2 balance and price_id
-    # :param user_id:
-    # :param admin_id:
-    # :param is_at2:
-    # :return:
-    # """
-    # if is_at2:
-    #     stmt = f"SELECT (SELECT uu.login_name FROM public.users uu WHERE uu.id={user_id} LIMIT 1) AS login_name, u.price_id as price_id, u.balance as balance, u.trust_limit as trust_limit FROM public.users u WHERE u.id={admin_id};"
-    # else:
-    #     stmt = f"SELECT u.login_name as login_name, u.price_id as price_id, u.balance as balance, u.trust_limit as trust_limit FROM public.users u WHERE u.id={user_id};"
-    #
-    # res = db.session.execute(text(stmt)).fetchone()
-    # return res.login_name, res.price_id, res.balance, res.trust_limit
-    """
-    Return user price_id and user balance and login_name or agent_type 2 balance and price_id.
-
-    If the client's `price_id` differs from the admin's `price_id` (considering `is_at2`),
-    the client's `price_id` will be used.
-
-    :param user_id: ID of the user for whom data is being retrieved.
-    :param admin_id: ID of the admin or agent managing the user.
-    :param is_at2: Indicates whether the user is of agent_type 2.
-    :return: Tuple containing login_name, price_id, balance, and trust_limit.
-    """
+def helper_get_user_pb(user_id: int, admin_id: int, is_at2: bool) -> tuple[str, int | None, int, int]:
+    """Пакет для расчёта заказа и баланс плательщика."""
+    stmt = text("""
+        SELECT u.login_name, u.price_id, a.price_id AS agent_price_id,
+               u.balance, u.trust_limit, a.balance AS agent_balance, a.trust_limit AS agent_limit
+        FROM public.users u
+        JOIN public.users a ON a.id = :admin_id
+        WHERE u.id = :user_id
+    """)
+    result = db.session.execute(stmt, {'user_id': user_id, 'admin_id': admin_id}).fetchone()
+    if not result:
+        return "Unknown", 0, 0, 0
+    price_id = effective_price_id(result.price_id, result.agent_price_id, is_at2)
     if is_at2:
-        # Fetch the admin's price_id and balance when is_at2 is True.
-        stmt = """
-            SELECT 
-                CASE 
-                    WHEN u.price_id != (SELECT uu.price_id FROM public.users uu WHERE uu.id = :user_id LIMIT 1) 
-                    THEN (SELECT uu.price_id FROM public.users uu WHERE uu.id = :user_id LIMIT 1) 
-                    ELSE u.price_id 
-                END AS price_id,
-                (SELECT uu.login_name FROM public.users uu WHERE uu.id = :user_id LIMIT 1) AS login_name,
-                u.balance AS balance, 
-                u.trust_limit AS trust_limit
-            FROM public.users u 
-            WHERE u.id = :admin_id;
-        """
-    else:
-        # Fetch the user's price_id and balance directly when is_at2 is False.
-        stmt = """
-            SELECT 
-                u.login_name AS login_name, 
-                u.price_id AS price_id, 
-                u.balance AS balance, 
-                u.trust_limit AS trust_limit 
-            FROM public.users u 
-            WHERE u.id = :user_id;
-        """
-
-    # Execute the SQL query with parameters.
-    result = db.session.execute(text(stmt), {'user_id': user_id, 'admin_id': admin_id}).fetchone()
-
-    return (result.login_name, result.price_id, result.balance, result.trust_limit) if result \
-        else ("Unknown", 0, 0, 0)
+        return result.login_name, price_id, result.agent_balance, result.agent_limit
+    return result.login_name, price_id, result.balance, result.trust_limit
 
 
 def helper_find_price_index(target: int) -> int:
@@ -3314,15 +3252,13 @@ def helper_check_uoabm(user: User, o_id: int = None, lock: bool = False):
         is_at2 = False
         balance = account.balance
 
-    data_res = get_cocmd(user_id=user.id, price_id=account.price_id, order_id=o_id)
+    price_id = effective_price_id(account.price_id, agent_info.price_id if agent_info else None, is_at2)
+    data_res = get_cocmd(user_id=user.id, price_id=price_id, order_id=o_id)
+    sum_cost = data_res['report_data']['ao_price']
 
-    # check balance for ordinary users and  make defense against huge orders for agent type 2
-
-    sum_cost = data_res['report_data']['ao_price'] + data_res['current_order']['order_cost'] \
-        if data_res['current_order'] and data_res['current_order']['new_idn'] else data_res['report_data']['ao_price']
-
-    if sum_cost > balance:  # this check is correct for both logic options with order_id and without
-        # make unnecessary check of agent type 2
+    if sum_cost > balance:
+        if is_at2 and user.role == settings.ORD_USER:
+            return 0, 0, True, 'Недостаточно средств на счёте агента. Обратитесь к агенту.'
         return (0, 0,
                 is_at2,
                 settings.Messages.answer_refill_balance(balance=balance,
@@ -3359,7 +3295,7 @@ def helper_utb_mod(user_id: int, admin_id: int, is_at2: bool) -> tuple[int, str,
 
         pc_order_idns = _join_order_idns(user_orders_data['pc']['order_idns'])
         pc_transaction_price = user_orders_data['pc']['op_cost']
-        pc_total_order_price = round(user_orders_data['pc']['marks_count'] * pc_transaction_price)
+        pc_total_order_price = user_orders_data['pc']['amount']
 
         pc_tuple = (pc_transaction_price, pc_total_order_price, pc_order_idns)
 
@@ -3368,7 +3304,7 @@ def helper_utb_mod(user_id: int, admin_id: int, is_at2: bool) -> tuple[int, str,
         for lpc in user_orders_data['lpc']:
             lpc_order_idns = _join_order_idns(lpc['order_idns'])
             lpc_transaction_price = lpc['lpc_op_cost']
-            lpc_total_order_price = round(lpc['lpc_marks_count'] * lpc_transaction_price)
+            lpc_total_order_price = lpc['amount']
             lpc_tuples.append((lpc_transaction_price, lpc_total_order_price, lpc_order_idns))
 
         return pc_tuple, *lpc_tuples
