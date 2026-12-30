@@ -24,6 +24,7 @@ class CompaniesOperators(Enum):
     BETASTROY = ("ООО \"Бетастрой\"", "7720963833")
     MINDIYAROV = ("ИП \"Миндияров Савелий Валерьевич\"", "022703451765")
     KHUZIN = ("ИП \"Хузин Булат Денисович\"", "023104386702")
+    ARSLANOV = ('ИП "Арсланов Данир Азаматович"', "023103026150")
 
     def __init__(self, name, inn):
         self.display_name = name
